@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+### Added
+- **Direct Local Hardware & Bridge Adapters (Zero Cloud, Zero Added Dependencies):**
+  - **SunSpec / Modbus TCP Adapter** (`modbus`, aliases: `sunspec`, `modbus-tcp`, `deye-modbus`, `solark-modbus`) — pure-Python Modbus TCP FC03 register reader with profiles for `solark_deye`, `sunspec`, `victron`, and `solaredge`.
+  - **Home Assistant Bridge Adapter** (`homeassistant`, aliases: `ha`, `hass`) — local REST API sensor bridge with automatic unit scaling (`kW`→`W`, `Wh`→`kWh`) and historical period backfill.
+  - **MQTT / SolarAssistant Bridge Adapter** (`mqtt`, aliases: `solar-assistant`, `venus-mqtt`) — pure-Python MQTT v3.1.1 local broker snapshot client for SolarAssistant, Monitor-My-Solar, and Venus OS.
+- **Zero-Key Solar Irradiance Forecasting** (`src/solar_monitor/irradiance.py`):
+  - Fetches hourly GHI (`shortwave_radiation`), cloud cover, and temperature from Open-Meteo (zero API key required) with thermal derating to predict hourly PV output (W) and daily yield (kWh), plus clear-sky fallback.
+- **Solar Surplus & EV / Appliance Advisor** (`src/solar_monitor/advisor.py`):
+  - Inspired by `evcc`: computes instant and battery-protected usable surplus, recommended 240V EV charging Amps, and RUN NOW vs DEFER verdicts across 9 household appliances or custom wattage loads.
+- **24-Hour Time-of-Use (TOU) Tariff & Battery Planner** (`src/solar_monitor/tou.py`):
+  - Inspired by `EMHASS` & `Predbat`: pure-Python 24h tariff optimizer calculating off-peak grid-charge windows, peak-shaving discharge schedules, recommended backup reserve %, and daily/annual savings.
+- **Automated System Health & Fault Diagnostics** (`src/solar_monitor/diagnostics.py`):
+  - Inspired by `solarnetwork-mcp` & `Sunalyzer`: scores system health (0–100) and flags PV underperformance vs irradiance, thermal limits, stale telemetry, phantom overnight base loads, SOC sensor flatlines, and recurring cutoff events.
+- **Expanded MCP, CLI, Slash Commands & Animated SVG Dashboard:**
+  - 4 new MCP tools (`solar_get_irradiance_forecast`, `solar_surplus_advisor`, `solar_plan_tou`, `solar_diagnose_system` — **20 tools total**), 1 new MCP resource (`solar://analytics/diagnostics`), and 2 new MCP prompts (`solar_surplus_check`, `solar_tou_plan`).
+  - 4 new CLI commands (`irradiance`, `surplus`, `tou`, `diagnose`), 3 new slash commands (`/solar-surplus`, `/solar-tou`, `/solar-diagnose`), 4 new REST API endpoints (`/api/irradiance`, `/api/surplus`, `/api/tou`, `/api/diagnostics`), and an animated SVG live energy-flow card in `web/index.html`.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

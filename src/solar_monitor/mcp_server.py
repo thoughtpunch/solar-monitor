@@ -26,6 +26,7 @@ from solar_monitor.adapters import (
     redact_secrets,
     resolve_adapter_name,
 )
+from solar_monitor.advisor import advise_solar_surplus
 from solar_monitor.alerts import evaluate_situational_alerts
 from solar_monitor.analyze import get_analysis_report
 from solar_monitor.backfill import backfill as run_backfill
@@ -35,17 +36,21 @@ from solar_monitor.database import (
     get_daily_summaries,
     get_daily_summary,
     get_db_stats,
+    get_hourly_load_profile,
     get_peak_usage,
     get_recent_alerts,
     get_recent_readings,
     init_db,
 )
+from solar_monitor.diagnostics import diagnose_system
 from solar_monitor.forecast import (
     forecast_battery,
     forecast_overnight,
     simulate_scenario,
 )
+from solar_monitor.irradiance import get_irradiance_forecast
 from solar_monitor.models import InverterMode
+from solar_monitor.tou import plan_tou_schedule
 from solar_monitor.weather import (
     estimate_solar_factor,
     get_current_weather,
@@ -585,6 +590,126 @@ def create_mcp_server(default_adapter: str | None = None) -> MCPServer:
             adapter=inst,
         )
 
+    @server.tool(
+        name="solar_get_irradiance_forecast",
+        annotations=_EXTERNAL_READ_ONLY,
+        description=(
+            "Fetch zero-API-key hourly solar irradiance (GHI W/m²) and predicted "
+            "PV power output (W & kWh) for the next 6-72 hours via Open-Meteo "
+            "(with automatic clear-sky fallback when offline or coordinates unset)."
+        ),
+    )
+    def solar_get_irradiance_forecast(
+        latitude: float | None = None,
+        longitude: float | None = None,
+        array_peak_w: float | None = None,
+        hours: int = 36,
+    ) -> dict[str, Any]:
+        _validate_positive("array_peak_w", array_peak_w)
+        fc = get_irradiance_forecast(
+            latitude=latitude,
+            longitude=longitude,
+            array_peak_w=array_peak_w,
+            hours=hours,
+        )
+        return fc.to_dict()
+
+    @server.tool(
+        name="solar_surplus_advisor",
+        annotations=_EXTERNAL_READ_ONLY,
+        description=(
+            "Compute real-time & battery-protected solar surplus, recommended "
+            "240V EV charging amps, and whether appliances (EV, dryer, dishwasher, "
+            "water heater, pool pump) or a custom wattage load can safely run now."
+        ),
+    )
+    def solar_surplus_advisor(
+        adapter: str | None = None,
+        requested_load_w: float | None = None,
+        requested_duration_h: float = 1.0,
+        target_evening_soc_pct: float = 85.0,
+        array_peak_w: float | None = None,
+    ) -> dict[str, Any]:
+        _validate_pct("target_evening_soc_pct", target_evening_soc_pct)
+        _validate_positive("requested_load_w", requested_load_w)
+        _validate_positive("requested_duration_h", requested_duration_h)
+        _validate_positive("array_peak_w", array_peak_w)
+
+        inst = _get_active_adapter(adapter)
+        flow = inst.get_power_flow()
+        info = inst.get_system_info()
+        irr = get_irradiance_forecast(array_peak_w=array_peak_w, hours=24)
+        return advise_solar_surplus(
+            soc=flow.soc,
+            pv_power_w=flow.pv_power,
+            load_power_w=flow.load_power,
+            battery_capacity_wh=info.battery_capacity_wh,
+            target_evening_soc_pct=target_evening_soc_pct,
+            safety_cutoff_pct=info.safety_cutoff_pct,
+            requested_load_w=requested_load_w,
+            requested_duration_h=requested_duration_h,
+            irradiance=irr,
+        )
+
+    @server.tool(
+        name="solar_plan_tou",
+        annotations=_EXTERNAL_READ_ONLY,
+        description=(
+            "Generate a 24-hour Time-of-Use (TOU) tariff & battery schedule "
+            "(grid-charge, peak-shave, self-consume, export) with recommended "
+            "backup reserve % and estimated daily/annual cost savings."
+        ),
+    )
+    def solar_plan_tou(
+        adapter: str | None = None,
+        off_peak_rate: float = 0.12,
+        mid_peak_rate: float = 0.24,
+        peak_rate: float = 0.45,
+        export_rate: float = 0.08,
+        peak_hours: list[int] | None = None,
+        off_peak_hours: list[int] | None = None,
+        array_peak_w: float | None = None,
+    ) -> dict[str, Any]:
+        _validate_positive("array_peak_w", array_peak_w)
+        inst = _get_active_adapter(adapter)
+        flow = inst.get_power_flow()
+        info = inst.get_system_info()
+        irr = get_irradiance_forecast(array_peak_w=array_peak_w, hours=24)
+        hist_profile = get_hourly_load_profile(days=30, adapter=info.adapter)
+        return plan_tou_schedule(
+            current_soc=flow.soc,
+            battery_capacity_wh=info.battery_capacity_wh,
+            safety_cutoff_pct=info.safety_cutoff_pct,
+            off_peak_rate=off_peak_rate,
+            mid_peak_rate=mid_peak_rate,
+            peak_rate=peak_rate,
+            export_rate=export_rate,
+            peak_hours=peak_hours,
+            off_peak_hours=off_peak_hours,
+            hourly_load_w=hist_profile if len(hist_profile) >= 12 else None,
+            irradiance=irr,
+        )
+
+    @server.tool(
+        name="solar_diagnose_system",
+        annotations=_EXTERNAL_READ_ONLY,
+        description=(
+            "Run automated system health & fault diagnostics checking PV "
+            "underperformance vs irradiance, thermal limits, stale telemetry, "
+            "phantom overnight base loads, SOC sensor flatlines, and recurring cutoffs."
+        ),
+    )
+    def solar_diagnose_system(
+        adapter: str | None = None,
+        array_peak_w: float | None = None,
+    ) -> dict[str, Any]:
+        _validate_positive("array_peak_w", array_peak_w)
+        inst = _get_active_adapter(adapter)
+        flow = inst.get_power_flow()
+        info = inst.get_system_info()
+        irr = get_irradiance_forecast(array_peak_w=array_peak_w, hours=12)
+        return diagnose_system(flow=flow, info=info, irradiance=irr)
+
     # ── Safe Inverter & Battery Control Tools ─────────────────────────
 
     @server.tool(
@@ -683,6 +808,15 @@ def create_mcp_server(default_adapter: str | None = None) -> MCPServer:
     def resource_outages() -> str:
         return _json_dumps(solar_analyze_outages())
 
+    @server.resource(
+        "solar://analytics/diagnostics",
+        name="System Health Diagnostics",
+        description="Automated PV, battery, thermal, phantom-load, and sensor diagnostics.",
+        mime_type="application/json",
+    )
+    def resource_diagnostics() -> str:
+        return _json_dumps(solar_diagnose_system())
+
     # ── MCP Prompts (Slash-Command Workflows) ─────────────────────────
 
     @server.prompt(
@@ -735,6 +869,30 @@ def create_mcp_server(default_adapter: str | None = None) -> MCPServer:
             "1. Call `solar_get_hourly_profile` (days=30), `solar_get_daily_summary`, and `solar_get_status`.\n"
             "2. Identify peak load hours occurring after sunset or before 9am.\n"
             "3. Recommend concrete schedule shifts into peak solar production windows (10am-3pm) and quantify overnight Wh savings."
+        )
+
+    @server.prompt(
+        name="solar_surplus_check",
+        description="Check live solar surplus for EV charging and high-draw appliances.",
+    )
+    def prompt_surplus_check() -> str:
+        return (
+            "Check whether we can run EV charging or high-draw home appliances on free solar surplus:\n"
+            "1. Call `solar_surplus_advisor` and `solar_get_irradiance_forecast`.\n"
+            "2. Report instant surplus W, battery-protected usable surplus W, and recommended 240V EV charging amps.\n"
+            "3. List which appliances can run now on pure solar vs which should wait for the peak PV window."
+        )
+
+    @server.prompt(
+        name="solar_tou_plan",
+        description="Build a 24-hour Time-of-Use battery charging and peak-shaving plan.",
+    )
+    def prompt_tou_plan() -> str:
+        return (
+            "Create a 24-hour Time-of-Use (TOU) battery optimization plan:\n"
+            "1. Call `solar_plan_tou` and `solar_get_system_info`.\n"
+            "2. Summarize baseline vs optimized 24h & annual cost savings, off-peak grid-charge hours, and recommended backup reserve %.\n"
+            "3. If the adapter supports reserve/mode control, offer to preview the change in dry-run mode."
         )
 
     return server

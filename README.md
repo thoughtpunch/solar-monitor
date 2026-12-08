@@ -5,9 +5,9 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License: MIT" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
-  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-16%20Tools%20%7C%205%20Resources%20%7C%204%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
-  <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-Sol--Ark%20%7C%20Enphase%20%7C%20SolarEdge%20%7C%20Tesla%20%7C%20Fronius-8b5cf6.svg" alt="Top 5 Solar Adapters" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-0ea5e9.svg" alt="Version 0.1.0" /></a>
+  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
+  <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-9%20Built--In%20(Cloud%20%2B%20Local%20Modbus%2FMQTT%2FHA)-8b5cf6.svg" alt="9 Built-In Solar Adapters" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-0ea5e9.svg" alt="Version 0.2.0" /></a>
 </p>
 
 # Solar Monitor
@@ -29,6 +29,9 @@ Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the
 | **`solaredge`** | **SolarEdge** Home Hub, HD-Wave, Energy Bank | Cloud Monitoring API | 15-min intervals | Read-only | `solar-edge` |
 | **`tesla`** | **Tesla** Powerwall & Tesla Solar | Fleet Cloud API + Local Gateway | Calendar history | Backup reserve & mode | `powerwall`, `tesla-powerwall` |
 | **`fronius`** | **Fronius** GEN24 Plus, Symo, Primo + BYD | Local Solar API v1 (LAN) + Solar.web | Local archive | Read-only | `gen24`, `solarweb` |
+| **`modbus`** | **SunSpec / Modbus TCP** (Sol-Ark/Deye, SolarEdge, Victron, SMA) | Direct local TCP port 502/1502 (zero cloud) | — | Read-only | `sunspec`, `modbus-tcp`, `deye-modbus` |
+| **`homeassistant`** | **Home Assistant** Energy Bridge (50+ inverter brands) | Local REST API | Period history | Read-only | `ha`, `hass` |
+| **`mqtt`** | **SolarAssistant / Monitor-My-Solar / Venus OS** | Direct local MQTT v3.1.1 broker (zero cloud) | — | Read-only | `solar-assistant`, `venus-mqtt` |
 | **`demo`** | **Built-in Virtual Solar Simulator** | Local simulated (zero credentials) | 5-min synthesis | Backup reserve & mode | `mock`, `simulator`, `sim` |
 
 Third-party adapters are auto-discovered via Python entry points (`solar_monitor.adapters`). See [docs/adapters.md](docs/adapters.md) to configure any system or write your own adapter in ~80 lines.
@@ -91,19 +94,19 @@ agy mcp add solar-monitor /path/to/venv/bin/solar-monitor-mcp
 solar-monitor-mcp --transport streamable-http --host 127.0.0.1 --port 8078
 ```
 
-### 2. What AI Agents Can Do (16 MCP Tools · 5 Resources · 4 Prompts)
+### 2. What AI Agents Can Do (20 MCP Tools · 6 Resources · 6 Prompts)
 
 | Category | MCP Tools |
 |----------|-----------|
-| **Discovery & Health** | `solar_list_adapters`, `solar_get_system_info`, `solar_health_check` |
-| **Live Telemetry** | `solar_get_status`, `solar_get_weather`, `solar_get_alerts` |
-| **Forecast & What-If** | `solar_forecast_depletion`, `solar_forecast_overnight`, `solar_simulate_scenario` |
+| **Discovery & Health** | `solar_list_adapters`, `solar_get_system_info`, `solar_health_check`, `solar_diagnose_system` |
+| **Live Telemetry** | `solar_get_status`, `solar_get_weather`, `solar_get_alerts`, `solar_get_irradiance_forecast` |
+| **Forecast, Surplus & TOU** | `solar_forecast_depletion`, `solar_forecast_overnight`, `solar_simulate_scenario`, `solar_surplus_advisor`, `solar_plan_tou` |
 | **Historical Analytics** | `solar_get_readings`, `solar_get_hourly_profile`, `solar_get_daily_summary`, `solar_analyze_outages`, `solar_backfill_history` |
 | **Safe Control** *(dry-run + `SOLAR_ALLOW_CONTROL=1`)* | `solar_set_backup_reserve`, `solar_set_operation_mode` |
 
-**MCP Resources:** `solar://status/current`, `solar://adapters`, `solar://forecast/overnight`, `solar://analytics/hourly-profile`, `solar://analytics/outages`
+**MCP Resources:** `solar://status/current`, `solar://adapters`, `solar://forecast/overnight`, `solar://analytics/hourly-profile`, `solar://analytics/outages`, `solar://analytics/diagnostics`
 
-**MCP Prompts:** `solar_morning_briefing`, `solar_evening_check`, `solar_outage_postmortem`, `solar_optimize_loads`
+**MCP Prompts:** `solar_morning_briefing`, `solar_evening_check`, `solar_outage_postmortem`, `solar_optimize_loads`, `solar_surplus_check`, `solar_tou_plan`
 
 See [docs/mcp.md](docs/mcp.md) for full tool schemas, JSON response examples, and safety guarantees.
 
@@ -120,6 +123,9 @@ Ready-to-use slash commands are included in `.claude/commands/` (Claude Code), `
 | `/solar-outages [cutoff]` | Historical outage root-cause postmortem + safe 6pm SOC threshold |
 | `/solar-optimize [days]` | 30-day hourly usage audit + peak-PV appliance load-shifting plan |
 | `/solar-simulate <params>` | What-if comparison (`+5kWh battery`, `-200W load`, `90% clouds`) |
+| `/solar-surplus [watts]` | EV charging Amps & appliance surplus feasibility advisor |
+| `/solar-tou [rates]` | 24-hour Time-of-Use battery charging & peak-shaving schedule |
+| `/solar-diagnose [adapter]` | Automated PV underperformance, phantom-load & sensor fault diagnostics |
 | `/solar-control <params>` | Dry-run-first backup reserve & inverter operating mode control |
 
 See [docs/slash-commands.md](docs/slash-commands.md) for examples and workflows across Claude, Codex, and AGY.

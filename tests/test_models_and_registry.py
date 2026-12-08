@@ -83,13 +83,26 @@ def test_models_serialization_and_aliases():
 def test_registry_list_and_aliases():
     adapters = list_adapters()
     names = [a["name"] for a in adapters]
-    assert names[:6] == ["solark", "enphase", "solaredge", "tesla", "fronius", "demo"]
+    assert names[:9] == [
+        "solark",
+        "enphase",
+        "solaredge",
+        "tesla",
+        "fronius",
+        "modbus",
+        "homeassistant",
+        "mqtt",
+        "demo",
+    ]
 
     assert resolve_adapter_name("sol-ark") == "solark"
     assert resolve_adapter_name("mysolark") == "solark"
     assert resolve_adapter_name("envoy") == "enphase"
     assert resolve_adapter_name("powerwall") == "tesla"
     assert resolve_adapter_name("gen24") == "fronius"
+    assert resolve_adapter_name("sunspec") == "modbus"
+    assert resolve_adapter_name("ha") == "homeassistant"
+    assert resolve_adapter_name("solar-assistant") == "mqtt"
     assert resolve_adapter_name("simulator") == "demo"
 
     with pytest.raises(SolarAdapterError):
@@ -124,6 +137,9 @@ def test_registry_list_and_aliases():
             },
             "fronius",
         ),
+        ({"MODBUS_HOST": "192.168.1.120"}, "modbus"),
+        ({"HA_URL": "http://ha.local:8123", "HA_TOKEN": "tok"}, "homeassistant"),
+        ({"MQTT_HOST": "192.168.1.90"}, "mqtt"),
     ],
 )
 def test_detect_adapter_name(monkeypatch: pytest.MonkeyPatch, env: dict[str, str], expected: str):

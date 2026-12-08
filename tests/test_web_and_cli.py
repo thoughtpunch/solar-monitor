@@ -24,10 +24,12 @@ def test_web_api_security_and_robots_txt():
 
     base = f"http://127.0.0.1:{port}"
     try:
-        # Dashboard HTML
+        # Dashboard HTML includes animated live power-flow SVG
         with urllib.request.urlopen(f"{base}/") as r:
             assert r.status == 200
-            assert "Solar Monitor" in r.read().decode()
+            html = r.read().decode()
+            assert "Solar Monitor" in html
+            assert "flow-svg" in html
 
         # robots.txt must disallow all crawlers
         with urllib.request.urlopen(f"{base}/robots.txt") as r:
@@ -70,6 +72,10 @@ def test_web_api_security_and_robots_txt():
             "/api/weather",
             "/api/alerts",
             "/api/outages",
+            "/api/irradiance",
+            "/api/surplus",
+            "/api/tou",
+            "/api/diagnostics",
         ):
             with urllib.request.urlopen(f"{base}{endpoint}") as r:
                 assert r.status == 200
@@ -130,6 +136,18 @@ def test_cli_commands_and_compound_control_validation(capsys):
 
     assert cli.main(["analyze", "--json"]) == 0
     assert "summary" in json.loads(capsys.readouterr().out)
+
+    assert cli.main(["irradiance", "--hours", "12", "--json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["hourly"]) == 12
+
+    assert cli.main(["surplus", "--adapter", "demo", "--watts", "1500", "--json"]) == 0
+    assert "usable_surplus_w" in json.loads(capsys.readouterr().out)
+
+    assert cli.main(["tou", "--adapter", "demo", "--json"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["schedule"]) == 24
+
+    assert cli.main(["diagnose", "--adapter", "demo", "--json"]) == 0
+    assert "health_score" in json.loads(capsys.readouterr().out)
 
     # Control validation: missing args or out-of-range reserve exits 2 before auth
     assert cli.main(["control", "--adapter", "demo"]) == 2
