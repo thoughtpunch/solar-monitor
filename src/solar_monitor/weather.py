@@ -1,27 +1,45 @@
-"""Weather integration using OpenWeatherMap (same API MySolArk uses)."""
+"""Weather integration using OpenWeatherMap."""
 
-import os
+from __future__ import annotations
+
 import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
 import requests
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-# MySolArk uses this exact API key — it's embedded in their frontend JS
-OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY", "")
-LATITUDE = float(os.getenv("LATITUDE", "0"))
-LONGITUDE = float(os.getenv("LONGITUDE", "0"))
+_SECRET_PARAM_RE = re.compile(r"([?&](?:appid|api_key|key|token)=)[^&\s]+", re.IGNORECASE)
 
 
-def get_current_weather() -> dict | None:
-    """Fetch current weather from OpenWeatherMap."""
+def _redact_url_secrets(text: str) -> str:
+    return _SECRET_PARAM_RE.sub(r"\1REDACTED", text)
+
+
+def _weather_config() -> tuple[str, float, float]:
+    api_key = os.getenv("OPENWEATHER_API_KEY", "").strip()
+    if api_key in ("", "your_openweathermap_api_key", "changeme"):
+        api_key = ""
+    lat = float(os.getenv("LATITUDE", "0") or "0")
+    lon = float(os.getenv("LONGITUDE", "0") or "0")
+    return api_key, lat, lon
+
+
+def get_current_weather() -> dict[str, Any] | None:
+    """Fetch current weather from OpenWeatherMap when an API key is configured."""
+    api_key, lat, lon = _weather_config()
+    if not api_key:
+        return None
     try:
         resp = requests.get(
             "https://api.openweathermap.org/data/2.5/weather",
             params={
-                "lat": LATITUDE,
-                "lon": LONGITUDE,
-                "appid": OPENWEATHER_API_KEY,
+                "lat": lat,
+                "lon": lon,
+                "appid": api_key,
                 "units": "metric",
             },
             timeout=10,
@@ -32,26 +50,29 @@ def get_current_weather() -> dict | None:
         return {
             "temp": data["main"]["temp"],
             "humidity": data["main"]["humidity"],
-            "clouds": data["clouds"]["all"],  # Cloud cover %
+            "clouds": data["clouds"]["all"],
             "description": data["weather"][0]["description"],
             "wind_speed": data.get("wind", {}).get("speed", 0),
             "sunrise": datetime.fromtimestamp(data["sys"]["sunrise"]).isoformat(),
             "sunset": datetime.fromtimestamp(data["sys"]["sunset"]).isoformat(),
         }
     except Exception as e:
-        logger.error(f"Failed to fetch weather: {e}")
+        logger.error("Failed to fetch weather: %s", _redact_url_secrets(str(e)))
         return None
 
 
-def get_weather_forecast() -> list[dict] | None:
-    """Fetch 5-day/3-hour forecast from OpenWeatherMap."""
+def get_weather_forecast() -> list[dict[str, Any]] | None:
+    """Fetch 5-day/3-hour forecast from OpenWeatherMap when an API key is configured."""
+    api_key, lat, lon = _weather_config()
+    if not api_key:
+        return None
     try:
         resp = requests.get(
             "https://api.openweathermap.org/data/2.5/forecast",
             params={
-                "lat": LATITUDE,
-                "lon": LONGITUDE,
-                "appid": OPENWEATHER_API_KEY,
+                "lat": lat,
+                "lon": lon,
+                "appid": api_key,
                 "units": "metric",
             },
             timeout=10,
@@ -64,6 +85,7 @@ def get_weather_forecast() -> list[dict] | None:
             forecasts.append(
                 {
                     "timestamp": item["dt_txt"],
+                    "dt": item.get("dt"),
                     "temp": item["main"]["temp"],
                     "humidity": item["main"]["humidity"],
                     "clouds": item["clouds"]["all"],
@@ -73,38 +95,43 @@ def get_weather_forecast() -> list[dict] | None:
             )
         return forecasts
     except Exception as e:
-        logger.error(f"Failed to fetch weather forecast: {e}")
+        logger.error("Failed to fetch weather forecast: %s", _redact_url_secrets(str(e)))
         return None
 
 
 def estimate_solar_factor(cloud_cover: float) -> float:
-    """Estimate solar production factor based on cloud cover.
-
-    Returns a multiplier (0.0-1.0) for expected solar production.
-    Based on empirical data: heavy clouds reduce output by ~75-80%.
-    """
-    # Linear interpolation with floor
-    # 0% clouds = 1.0 factor, 100% clouds = 0.2 factor
-    return max(0.2, 1.0 - (cloud_cover / 100.0) * 0.8)
+    """Estimate solar production factor based on cloud cover (0.2 to 1.0)."""
+    clamped = max(0.0, min(100.0, float(cloud_cover)))
+    return max(0.2, 1.0 - (clamped / 100.0) * 0.8)
 
 
 def get_tomorrow_cloud_forecast() -> float:
-    """Get average cloud cover for tomorrow's daylight hours (6am-6pm)."""
+    """Get average cloud cover for tomorrow's local daylight hours (6am-6pm)."""
     forecasts = get_weather_forecast()
     if not forecasts:
-        return 50.0  # Default to moderate clouds if we can't get data
+        return 50.0
 
-    tomorrow = datetime.now().replace(hour=0, minute=0, second=0)
-    from datetime import timedelta
-
-    tomorrow = tomorrow + timedelta(days=1)
+    local_tz = datetime.now().astimezone().tzinfo
+    tomorrow = (datetime.now() + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     tomorrow_end = tomorrow + timedelta(days=1)
 
-    daylight_clouds = []
+    daylight_clouds: list[float] = []
     for f in forecasts:
-        ts = datetime.strptime(f["timestamp"], "%Y-%m-%d %H:%M:%S")
-        if tomorrow <= ts < tomorrow_end and 6 <= ts.hour <= 18:
-            daylight_clouds.append(f["clouds"])
+        if f.get("dt") is not None:
+            ts_local = datetime.fromtimestamp(float(f["dt"]), tz=timezone.utc).astimezone(
+                local_tz
+            ).replace(tzinfo=None)
+        else:
+            # OpenWeatherMap dt_txt is UTC
+            ts_utc = datetime.strptime(f["timestamp"], "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone.utc
+            )
+            ts_local = ts_utc.astimezone(local_tz).replace(tzinfo=None)
+
+        if tomorrow <= ts_local < tomorrow_end and 6 <= ts_local.hour <= 18:
+            daylight_clouds.append(float(f["clouds"]))
 
     if daylight_clouds:
         return sum(daylight_clouds) / len(daylight_clouds)

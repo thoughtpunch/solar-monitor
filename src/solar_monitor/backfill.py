@@ -1,333 +1,276 @@
 #!/usr/bin/env python3
-"""Backfill historical data from SolArk API into SQLite.
+"""Universal historical data backfill from any supported solar adapter into SQLite."""
 
-Fetches daily 5-minute interval power data (PV, Load, Battery, Grid, SOC)
-for every day since the plant was created.
-"""
+from __future__ import annotations
 
-import os
-import time
 import logging
-import requests
+import os
+import sqlite3
+import time
 from datetime import datetime, timedelta
+from typing import Any
 
-from solar_monitor.database import init_db, get_db
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
+from solar_monitor.adapters import (
+    BaseSolarAdapter,
+    UnsupportedOperationError,
+    get_adapter,
 )
+from solar_monitor.database import get_db, init_db
+from solar_monitor.models import HistoricalPoint
+
 logger = logging.getLogger(__name__)
 
-API_BASE = "https://api.solarkcloud.com"
-PLANT_ID = int(os.getenv("SOLARK_PLANT_ID", "0"))
-USERNAME = os.getenv("SOLARK_USERNAME")
-PASSWORD = os.getenv("SOLARK_PASSWORD")
 PLANT_CREATED = os.getenv("PLANT_CREATED", "2025-01-01")
-
-# Rate limit: pause between requests to be nice to the API
-REQUEST_DELAY = 1.0  # seconds
-
-
-class SolArkSession:
-    """Lightweight session that handles auth and token refresh."""
-
-    def __init__(self):
-        self.session = requests.Session()
-        self.session.headers.update(
-            {
-                "accept": "application/json",
-                "origin": "https://www.mysolark.com",
-                "referer": "https://www.mysolark.com/",
-                "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-            }
-        )
-        self.token_expires = 0
-
-    def login(self):
-        resp = self.session.post(
-            f"{API_BASE}/oauth/token",
-            json={
-                "username": USERNAME,
-                "password": PASSWORD,
-                "grant_type": "password",
-                "client_id": "csp-web",
-            },
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        if data.get("code") != 0:
-            raise Exception(f"Login failed: {data.get('msg')}")
-
-        token = data["data"]["access_token"]
-        expires_in = data["data"].get("expires_in", 3600)
-        self.session.headers["authorization"] = f"Bearer {token}"
-        self.token_expires = time.time() + expires_in - 60  # Refresh 1 min early
-        logger.info("Logged in to SolArk API")
-
-    def ensure_auth(self):
-        if time.time() > self.token_expires:
-            logger.info("Token expired, re-logging in...")
-            self.login()
-
-    def get_day_power(self, date_str: str) -> dict | None:
-        """Fetch 5-min interval power data for a specific date."""
-        self.ensure_auth()
-        resp = self.session.get(
-            f"{API_BASE}/api/v1/plant/energy/{PLANT_ID}/day",
-            params={"lan": "en", "date": date_str, "id": PLANT_ID},
-        )
-        if resp.status_code != 200:
-            logger.error(f"HTTP {resp.status_code} for {date_str}")
-            return None
-        data = resp.json()
-        if data.get("code") != 0:
-            logger.error(f"API error for {date_str}: {data.get('msg')}")
-            return None
-        return data.get("data")
-
-    def get_day_flow(self, date_str: str) -> dict | None:
-        """Fetch energy flow for a specific date (includes SOC)."""
-        self.ensure_auth()
-        resp = self.session.get(
-            f"{API_BASE}/api/v1/plant/energy/{PLANT_ID}/flow",
-            params={"date": date_str},
-        )
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        if data.get("code") != 0:
-            return None
-        return data.get("data")
+REQUEST_DELAY = float(os.getenv("BACKFILL_REQUEST_DELAY", "0.5"))
+MAX_BACKFILL_DAYS = 3660  # 10-year safety cap
 
 
-def parse_series(infos: list[dict]) -> dict[str, list[dict]]:
-    """Parse the infos array into labeled series."""
-    series = {}
-    for info in infos:
-        label = (info.get("label") or info.get("name") or "unknown").lower()
-        records = info.get("records", [])
-        series[label] = records
-    return series
-
-
-def store_historical_readings(date_str: str, series: dict[str, list[dict]]):
-    """Store 5-min interval data as historical readings."""
-    pv = {r["time"]: float(r["value"] or 0) for r in series.get("pv", [])}
-    load = {
-        r["time"]: float(r["value"] or 0)
-        for r in series.get("load", series.get("consumption", []))
-    }
-    battery = {
-        r["time"]: float(r["value"] or 0)
-        for r in series.get("battery", series.get("batt", []))
-    }
-    grid = {r["time"]: float(r["value"] or 0) for r in series.get("grid", [])}
-    soc_series = {r["time"]: float(r["value"] or 0) for r in series.get("soc", [])}
-
-    # Get all unique timestamps
-    all_times = sorted(set(list(pv.keys()) + list(load.keys())))
-    if not all_times:
-        return 0
-
-    rows = []
-    for t in all_times:
-        timestamp = f"{date_str}T{t}:00"
-        pv_val = pv.get(t, 0)
-        load_val = load.get(t, 0)
-        batt_val = battery.get(t, 0)
-        grid_val = grid.get(t, 0)
-        soc_val = soc_series.get(t)
-
-        # Skip rows where everything is zero (no data)
-        if pv_val == 0 and load_val == 0 and batt_val == 0:
-            continue
-
-        # Determine if charging: positive battery = charging, negative = draining
-        # (convention varies, but generally battery power > 0 when charging)
-        is_charging = 1 if batt_val > 0 else 0
-
-        rows.append(
-            (
-                timestamp,
-                soc_val,
-                pv_val,
-                load_val,
-                abs(batt_val),
-                grid_val,
-                is_charging,
-                0,
-                0,
-                0,
-                0,
+def _ensure_dedup_index() -> None:
+    """Create a per-(timestamp, adapter) unique index, deduplicating legacy rows if needed."""
+    with get_db() as conn:
+        try:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_ts_adapter "
+                "ON readings(timestamp, adapter)"
             )
-        )
+        except sqlite3.IntegrityError:
+            conn.execute(
+                """DELETE FROM readings WHERE id NOT IN (
+                       SELECT MIN(id) FROM readings GROUP BY timestamp, adapter
+                   )"""
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_ts_adapter "
+                "ON readings(timestamp, adapter)"
+            )
 
-    if not rows:
+
+def store_historical_points(
+    points: list[HistoricalPoint],
+    adapter_name: str = "solark",
+    site_id: str = "",
+) -> int:
+    """Persist normalized HistoricalPoint rows into SQLite; returns actual inserted row count."""
+    if not points:
         return 0
+
+    rows = [
+        (
+            pt.timestamp,
+            pt.soc,
+            pt.pv_power,
+            pt.load_power,
+            pt.battery_power,
+            pt.grid_power,
+            int(pt.is_charging),
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            adapter_name,
+            site_id,
+        )
+        for pt in points
+    ]
 
     with get_db() as conn:
+        before = conn.total_changes
         conn.executemany(
             """INSERT OR IGNORE INTO readings
                (timestamp, soc, pv_power, load_power, battery_power, grid_power,
-                is_charging, etoday, emonth, eyear, etotal)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                is_charging, etoday, emonth, eyear, etotal, adapter, site_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             rows,
         )
+        return conn.total_changes - before
 
-    return len(rows)
 
-
-def compute_daily_summaries():
-    """Compute daily summaries from 5-min readings."""
+def compute_daily_summaries() -> int:
+    """Compute daily summaries using actual timestamp intervals between samples (cadence-agnostic)."""
     with get_db() as conn:
-        conn.execute("""
-            INSERT OR REPLACE INTO daily_summary
-                (date, pv_kwh, load_kwh, battery_charge_kwh, grid_kwh,
-                 min_soc, max_soc, avg_load_w, peak_load_w, peak_pv_w)
-            SELECT
-                date(timestamp) as date,
-                SUM(pv_power) * 5.0 / 60.0 / 1000.0 as pv_kwh,
-                SUM(load_power) * 5.0 / 60.0 / 1000.0 as load_kwh,
-                SUM(CASE WHEN is_charging = 1 THEN battery_power ELSE 0 END) * 5.0 / 60.0 / 1000.0 as battery_charge_kwh,
-                SUM(grid_power) * 5.0 / 60.0 / 1000.0 as grid_kwh,
-                MIN(CASE WHEN soc > 0 THEN soc END) as min_soc,
-                MAX(soc) as max_soc,
-                AVG(load_power) as avg_load_w,
-                MAX(load_power) as peak_load_w,
-                MAX(pv_power) as peak_pv_w
-            FROM readings
-            GROUP BY date(timestamp)
-        """)
-        count = conn.execute("SELECT COUNT(*) FROM daily_summary").fetchone()[0]
-        logger.info(f"Computed {count} daily summaries")
+        rows = conn.execute(
+            """SELECT timestamp, soc, pv_power, load_power, battery_power, grid_power, is_charging
+               FROM readings
+               ORDER BY replace(substr(timestamp, 1, 19), 'T', ' ')"""
+        ).fetchall()
 
+        by_day: dict[str, list[sqlite3.Row]] = {}
+        for r in rows:
+            day = str(r["timestamp"])[:10]
+            by_day.setdefault(day, []).append(r)
 
-def backfill_monthly(session: "SolArkSession"):
-    """Fetch monthly summary data (daily totals per month)."""
-    logger.info("Fetching monthly summaries...")
+        summaries = []
+        for day, day_rows in sorted(by_day.items()):
+            pv_kwh = 0.0
+            load_kwh = 0.0
+            batt_chg_kwh = 0.0
+            grid_kwh = 0.0
 
-    # Get all months from plant creation to now
-    start = datetime.strptime(PLANT_CREATED, "%Y-%m-%d")
-    now = datetime.now()
+            timestamps = [
+                datetime.fromisoformat(str(r["timestamp"])[:19].replace(" ", "T"))
+                for r in day_rows
+            ]
+            # Infer median step for the final sample of the day (default 5 min)
+            deltas = [
+                (timestamps[i + 1] - timestamps[i]).total_seconds()
+                for i in range(len(timestamps) - 1)
+                if 0 < (timestamps[i + 1] - timestamps[i]).total_seconds() <= 3600
+            ]
+            default_dt_h = (sorted(deltas)[len(deltas) // 2] / 3600.0) if deltas else (5.0 / 60.0)
 
-    month = start.replace(day=1)
-    while month <= now:
-        date_str = month.strftime("%Y-%m")
-        try:
-            session.ensure_auth()
-            resp = session.session.get(
-                f"{API_BASE}/api/v1/plant/energy/{PLANT_ID}/month",
-                params={"lan": "en", "date": date_str, "id": PLANT_ID},
+            for i, r in enumerate(day_rows):
+                if i + 1 < len(timestamps):
+                    sec = (timestamps[i + 1] - timestamps[i]).total_seconds()
+                    dt_h = (sec / 3600.0) if (0 < sec <= 3600) else default_dt_h
+                else:
+                    dt_h = default_dt_h
+
+                pv_w = float(r["pv_power"] or 0.0)
+                load_w = float(r["load_power"] or 0.0)
+                batt_w = float(r["battery_power"] or 0.0)
+                grid_w = float(r["grid_power"] or 0.0)
+
+                pv_kwh += pv_w * dt_h / 1000.0
+                load_kwh += load_w * dt_h / 1000.0
+                if r["is_charging"]:
+                    batt_chg_kwh += batt_w * dt_h / 1000.0
+                grid_kwh += grid_w * dt_h / 1000.0
+
+            socs = [float(r["soc"]) for r in day_rows if r["soc"] is not None]
+            loads = [float(r["load_power"] or 0.0) for r in day_rows]
+            pvs = [float(r["pv_power"] or 0.0) for r in day_rows]
+
+            summaries.append(
+                (
+                    day,
+                    round(pv_kwh, 3),
+                    round(load_kwh, 3),
+                    round(batt_chg_kwh, 3),
+                    round(grid_kwh, 3),
+                    min(socs) if socs else None,
+                    max(socs) if socs else None,
+                    sum(loads) / len(loads) if loads else 0.0,
+                    max(loads) if loads else 0.0,
+                    max(pvs) if pvs else 0.0,
+                )
             )
-            data = resp.json().get("data", {})
-            infos = data.get("infos", [])
 
-            if infos:
-                for info in infos:
-                    label = (info.get("label") or "").lower()
-                    records = info.get("records", [])
-                    nonzero = [
-                        r for r in records if r.get("value") and float(r["value"]) > 0
-                    ]
-                    if label == "pv" and nonzero:
-                        total = sum(float(r["value"]) for r in nonzero)
-                        logger.info(
-                            f"  {date_str}: PV {total:.1f}kWh over {len(nonzero)} days"
-                        )
-
-        except Exception as e:
-            logger.error(f"  {date_str}: ERROR {e}")
-
-        # Next month
-        if month.month == 12:
-            month = month.replace(year=month.year + 1, month=1)
-        else:
-            month = month.replace(month=month.month + 1)
-
-        time.sleep(REQUEST_DELAY)
-
-
-def backfill(start_date: str | None = None, end_date: str | None = None):
-    """Backfill historical data from start_date to end_date."""
-    init_db()
-
-    # Add unique index to prevent duplicates on re-run
-    with get_db() as conn:
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_readings_ts_unique ON readings(timestamp)"
+        conn.executemany(
+            """INSERT OR REPLACE INTO daily_summary
+               (date, pv_kwh, load_kwh, battery_charge_kwh, grid_kwh,
+                min_soc, max_soc, avg_load_w, peak_load_w, peak_pv_w)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            summaries,
         )
+        count = int(conn.execute("SELECT COUNT(*) FROM daily_summary").fetchone()[0])
+        logger.info("Computed %d daily summaries", count)
+        return count
 
-    start = datetime.strptime(start_date or PLANT_CREATED, "%Y-%m-%d")
-    end = datetime.strptime(end_date or datetime.now().strftime("%Y-%m-%d"), "%Y-%m-%d")
+
+def backfill(
+    start_date: str | None = None,
+    end_date: str | None = None,
+    *,
+    adapter_name: str | None = None,
+    adapter: BaseSolarAdapter | None = None,
+    request_delay: float | None = None,
+) -> dict[str, Any]:
+    """Backfill historical telemetry from start_date to end_date into SQLite."""
+    init_db()
+    _ensure_dedup_index()
+
+    active_adapter = adapter or get_adapter(adapter_name)
+    active_adapter.authenticate()
+    info = active_adapter.get_system_info()
+
+    start_str = start_date or os.getenv("PLANT_CREATED", PLANT_CREATED)
+    end_str = end_date or datetime.now().strftime("%Y-%m-%d")
+    start = datetime.strptime(start_str, "%Y-%m-%d")
+    end = datetime.strptime(end_str, "%Y-%m-%d")
+    if end < start:
+        raise ValueError("end_date must be on or after start_date")
+
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    if end > today:
+        raise ValueError(f"end_date ({end_str}) cannot be in the future")
 
     total_days = (end - start).days + 1
-    logger.info(
-        f"Backfilling {total_days} days: {start.strftime('%Y-%m-%d')} → {end.strftime('%Y-%m-%d')}"
+    if total_days > MAX_BACKFILL_DAYS:
+        raise ValueError(f"Backfill range exceeds maximum of {MAX_BACKFILL_DAYS} days")
+
+    delay = (
+        0.0
+        if active_adapter.name == "demo"
+        else (REQUEST_DELAY if request_delay is None else request_delay)
     )
 
-    session = SolArkSession()
-    session.login()
+    logger.info(
+        "Backfilling %d day(s) via %s: %s -> %s",
+        total_days,
+        active_adapter.display_name,
+        start_str,
+        end_str,
+    )
 
-    # Fetch monthly summaries first
-    backfill_monthly(session)
-
-    # Then fetch daily 5-min detail
     total_records = 0
     errors = 0
+    days_processed = 0
 
     for i in range(total_days):
-        date = start + timedelta(days=i)
-        date_str = date.strftime("%Y-%m-%d")
-
+        date_str = (start + timedelta(days=i)).strftime("%Y-%m-%d")
         try:
-            data = session.get_day_power(date_str)
-            if not data or not data.get("infos"):
-                logger.warning(f"  {date_str}: no data")
-                errors += 1
-                time.sleep(REQUEST_DELAY)
-                continue
-
-            series = parse_series(data["infos"])
-            count = store_historical_readings(date_str, series)
-            total_records += count
-
-            labels = ", ".join(series.keys())
-            logger.info(
-                f"  {date_str}: {count} records ({labels}) [{i + 1}/{total_days}]"
-            )
-
-        except Exception as e:
-            logger.error(f"  {date_str}: ERROR {e}")
+            points = active_adapter.get_historical_day(date_str)
+            if points:
+                count = store_historical_points(
+                    points, adapter_name=active_adapter.name, site_id=info.site_id
+                )
+                total_records += count
+                days_processed += 1
+                logger.info("  %s: %d new records [%d/%d]", date_str, count, i + 1, total_days)
+            else:
+                logger.warning("  %s: no data returned", date_str)
+        except UnsupportedOperationError:
+            raise
+        except Exception as exc:
+            logger.error("  %s: ERROR %s", date_str, exc)
             errors += 1
 
-        time.sleep(REQUEST_DELAY)
+        if delay > 0 and i + 1 < total_days:
+            time.sleep(delay)
 
-    # Compute daily summaries from the 5-min data
-    compute_daily_summaries()
+    summaries = compute_daily_summaries()
+    return {
+        "adapter": active_adapter.name,
+        "site_id": info.site_id,
+        "start_date": start_str,
+        "end_date": end_str,
+        "days_requested": total_days,
+        "days_processed": days_processed,
+        "records_stored": total_records,
+        "errors": errors,
+        "daily_summaries_count": summaries,
+    }
 
-    logger.info(f"Backfill complete: {total_records} records, {errors} errors")
 
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) as cnt, MIN(timestamp) as first, MAX(timestamp) as last FROM readings"
-        ).fetchone()
-        logger.info(
-            f"Database: {row['cnt']} total readings, {row['first']} → {row['last']}"
-        )
-
-
-def main():
+def main() -> None:
     import argparse
 
+    from solar_monitor import load_env
+
+    load_env()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = argparse.ArgumentParser(description="Backfill historical solar data")
     parser.add_argument(
         "--start", default=PLANT_CREATED, help=f"Start date (default: {PLANT_CREATED})"
     )
     parser.add_argument("--end", default=None, help="End date (default: today)")
+    parser.add_argument("--adapter", default=None, help="Solar adapter name")
     args = parser.parse_args()
-    backfill(args.start, args.end)
+    backfill(args.start, args.end, adapter_name=args.adapter)
 
 
 if __name__ == "__main__":

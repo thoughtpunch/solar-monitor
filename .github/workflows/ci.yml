@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check src tests
+
+      - name: Run pytest with coverage
+        run: pytest --cov=solar_monitor --cov-report=term-missing --cov-fail-under=85
+
+      - name: Build wheel & sdist and verify installed package
+        run: |
+          python -m build
+          python -m venv /tmp/wheel-test
+          /tmp/wheel-test/bin/pip install dist/*.whl
+          SOLAR_ADAPTER=demo SOLAR_NO_DOTENV=1 /tmp/wheel-test/bin/solar-monitor adapters
+          SOLAR_ADAPTER=demo SOLAR_NO_DOTENV=1 /tmp/wheel-test/bin/solar-monitor status --adapter demo --json
+          SOLAR_ADAPTER=demo SOLAR_NO_DOTENV=1 /tmp/wheel-test/bin/solar-monitor forecast --overnight --adapter demo --json
+          /tmp/wheel-test/bin/python -c "from solar_monitor.web import _read_static_asset; assert _read_static_asset('index.html'); assert _read_static_asset('robots.txt')"

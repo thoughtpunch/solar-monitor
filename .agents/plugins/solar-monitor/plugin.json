@@ -1,0 +1,5 @@
+{
+  "name": "solar-monitor",
+  "version": "0.1.0",
+  "description": "Universal home solar & battery monitoring MCP server and agent workflows for Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, Fronius, and Demo simulator."
+}

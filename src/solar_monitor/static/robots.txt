@@ -1,0 +1,4 @@
+# Solar Monitor — robots.txt
+# Private local solar dashboard & telemetry API: disallow all crawlers.
+User-agent: *
+Disallow: /

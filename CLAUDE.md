@@ -1,58 +1,35 @@
-# Solar Monitor
+# CLAUDE.md — Solar Monitor
 
 ## Project Overview
-Monitor Sol-Ark solar/battery system via the SolArk Cloud API. Sends alerts (macOS + WhatsApp) when battery is trending towards depletion before usable solar arrives. Built for off-grid living.
 
-## Key context
-- Inverter safety cuts off at 20% SOC — this is the critical threshold
-- On rainy/cloudy days, usable solar doesn't arrive until 9-10am (not sunrise at ~6am)
-- Typical failure mode: battery runs out 4-7am, no power until ~10am
-- All personal config (credentials, location, plant ID) in `.env`
+**Solar Monitor** is a universal, AI-ready home solar and battery monitoring platform. Originally built for off-grid Sol-Ark systems, it now supports the **top 5 home solar ecosystems** via a clean pluggable adapter architecture plus a zero-config **Demo simulator**, and exposes full telemetry, forecasting, simulation, analytics, and safe dry-run-first control over the **Model Context Protocol (MCP)**.
 
-## Setup
-- Python 3.11+ with venv at `./venv`
-- Credentials in `.env` (see `.env.example`)
-- API: https://api.solarkcloud.com (via PySolark library + direct)
-- Auth: OAuth2 password grant, client_id=csp-web
-- Weather: OpenWeatherMap API
-- DB: SQLite at `solar_monitor.db`
+## Supported Adapters
 
-## Architecture
-```
-src/solar_monitor/
-  monitor.py    — main loop (checks every CHECK_INTERVAL seconds)
-  forecast.py   — battery depletion prediction, sunrise calc, risk levels
-  alerts.py     — macOS notifications (osascript) + WhatsApp (wa.me)
-  database.py   — SQLite: readings, weather, forecasts, alerts tables
-  weather.py    — OpenWeatherMap current + forecast
-  web.py        — HTTP server for dashboard API
-  backfill.py   — Historical data import from SolArk API
-  analyze.py    — Outage analysis and capacity planning
-web/index.html  — Vue 3 + Chart.js dashboard (single file)
-widget/         — macOS menu bar widget (Swift)
-```
+| Adapter | Platforms | API Modes | Remote Control |
+|---------|-----------|-----------|----------------|
+| `solark` | Sol-Ark, Deye, Sunsynk | Cloud (MySolArk) | Backup reserve & mode |
+| `enphase` | Enphase IQ Microinverters & IQ Battery | Local IQ Gateway + Enlighten v4 | Read-only |
+| `solaredge` | SolarEdge Home Hub / Energy Bank | Cloud Monitoring API | Read-only |
+| `tesla` | Tesla Powerwall 2/3 & Tesla Solar | Cloud Fleet API + Local Gateway | Backup reserve & mode |
+| `fronius` | Fronius GEN24 / Symo / Primo + BYD | Local Solar API v1 + Solar.web | Read-only |
+| `demo` | Built-in physics simulator | Simulated (zero credentials) | Backup reserve & mode |
 
-## Commands
-- Run monitor: `source venv/bin/activate && python -m solar_monitor`
-- Run web: `python -m solar_monitor.web` (port 8077)
-- Run widget: `cd widget && swift SolarWidget.swift`
-- Backfill: `python -m solar_monitor.backfill`
-- Analyze: `python -m solar_monitor.analyze`
-- Install: `pip install -e .`
-- Service: `launchctl load ~/Library/LaunchAgents/com.solar-monitor.plist`
-- Logs: `tail -f logs/monitor.log`
-- Lint: `ruff check src/`
+## Slash Commands (`.claude/commands/`)
 
-## Key API Endpoints (SolArk Cloud)
-- `POST /oauth/token` — login (username, password, grant_type=password, client_id=csp-web)
-- `GET /api/v1/plant/energy/{id}/flow` — SOC, power flows, directions
-- `GET /api/v1/plant/{id}/realtime` — today/month/year production stats
-- `GET /api/v1/plant/energy/{id}/day?date=YYYY-MM-DD` — 5-min interval time series
-- `GET /api/v1/plant/energy/{id}/month?date=YYYY-MM` — daily totals per month
-- `GET /api/v1/plant/energy/{id}/generation/use` — daily totals (pv, load, battery, grid)
+- `/solar-status [adapter]` — Live SOC, power flows, weather, active alerts, realtime forecast
+- `/solar-forecast [adapter|clouds]` — Overnight survival forecast & wattage-shedding plan
+- `/solar-outages [cutoff]` — Historical outage root-cause postmortem & safe 6pm threshold
+- `/solar-optimize [days]` — 30-day hourly consumption audit & peak-PV load-shifting plan
+- `/solar-simulate <params>` — What-if simulation (+kWh battery, -W load, cloud cover)
+- `/solar-control <reserve|mode>` — Dry-run-first inverter backup reserve & mode control
 
-## Risk levels
-- **ok**: SOC at usable solar >= 50%
-- **watch**: 30-50%
-- **warning**: 20-30% (alerts sent)
-- **critical**: <20% (alerts sent, will hit safety cutoff)
+## Development Commands
+
+- Setup: `uv venv --python 3.12 venv && uv pip install --python venv/bin/python -e ".[dev]"`
+- Tests + coverage: `venv/bin/pytest --cov=solar_monitor --cov-report=term-missing`
+- Lint: `venv/bin/ruff check src tests`
+- CLI: `venv/bin/solar-monitor status --adapter demo`
+- MCP server (stdio): `venv/bin/solar-monitor-mcp`
+- MCP server (HTTP): `venv/bin/solar-monitor-mcp --transport streamable-http --port 8078`
+- Web dashboard: `venv/bin/solar-monitor web` (port 8077, serves `/robots.txt` + `/api/*`)

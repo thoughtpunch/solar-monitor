@@ -5,16 +5,89 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "solar-monitor"
 version = "0.1.0"
-description = "Battery depletion forecasting and alerting for Sol-Ark solar systems"
+description = "Universal AI-ready home solar & battery monitoring platform with adapters for Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, and Fronius, plus full MCP server support"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [
+    { name = "Dan Barrett" },
+]
+keywords = [
+    "solar",
+    "battery",
+    "off-grid",
+    "sol-ark",
+    "enphase",
+    "solaredge",
+    "tesla-powerwall",
+    "fronius",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "home-energy",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Home Automation",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = [
-    "pysolark>=0.1.0",
+    "mcp>=2.0.0,<3.0.0",
     "requests>=2.31",
     "python-dotenv>=1.0",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "build>=1.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/thoughtpunch/solar-monitor"
+Repository = "https://github.com/thoughtpunch/solar-monitor"
+Issues = "https://github.com/thoughtpunch/solar-monitor/issues"
+Changelog = "https://github.com/thoughtpunch/solar-monitor/blob/main/CHANGELOG.md"
+
 [project.scripts]
-solar-monitor = "solar_monitor.monitor:main"
+solar-monitor = "solar_monitor.cli:main"
+solar-monitor-mcp = "solar_monitor.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"solar_monitor.static" = ["index.html", "robots.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["src/solar_monitor"]
+omit = ["src/solar_monitor/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

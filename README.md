@@ -1,171 +1,254 @@
-# SolArk Monitor
+<p align="center">
+  <img src="docs/assets/header.png" alt="Solar Monitor — Universal Home Solar & Battery Intelligence for AI & MCP" width="100%" />
+</p>
 
-Battery depletion forecasting and alerting for off-grid Sol-Ark solar systems.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License: MIT" /></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
+  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-16%20Tools%20%7C%205%20Resources%20%7C%204%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
+  <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-Sol--Ark%20%7C%20Enphase%20%7C%20SolarEdge%20%7C%20Tesla%20%7C%20Fronius-8b5cf6.svg" alt="Top 5 Solar Adapters" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-0ea5e9.svg" alt="Version 0.1.0" /></a>
+</p>
 
-Monitors your Sol-Ark battery system 24/7, predicts overnight depletion using weather forecasts and historical usage patterns, and sends advance alerts so you can act before losing power.
+# Solar Monitor
 
-## Features
+**Universal, AI-ready home solar & battery intelligence for off-grid and hybrid homes.**
 
-- **Real-time monitoring** — polls SolArk Cloud API every 5 minutes
-- **Overnight forecast** — starting at 4pm, predicts if battery will survive until solar is usable the next morning
-- **Smart alerts** — macOS notifications with escalating severity and independent cooldowns:
-  - 🔥 Heavy evening drain (>10%/hr after sunset)
-  - ⚠️ Low battery at sunset (<70% at 6pm)
-  - 🚨 Low battery at bedtime (<50% at 10pm)
-  - 🔧 Battery not charging when solar is available
-  - 🚨 Critical SOC (<25%)
-  - ☁️ No solar production during daytime
-  - 🔮 Overnight depletion forecast (watch → warning → critical)
-- **WhatsApp alerts** — optional, for when you're away from your laptop
-- **SQLite storage** — every reading stored for historical analysis
-- **Weather-aware** — uses OpenWeatherMap forecasts to adjust predictions (cloudy = solar delayed to 10am)
-- **Web dashboard** — Vue.js + Chart.js with SOC/power charts, hourly usage, peak stats
-- **macOS menu bar widget** — battery %, forecast risk, weather with emojis
-- **Historical backfill** — import all available data from MySolArk
-- **Outage analysis** — find every past outage, back-predict causes, simulate capacity upgrades
-- **Auto-start** — launchd services for monitor, web server, and widget (all singleton-safe)
+Solar Monitor connects **Claude Code**, **OpenAI Codex**, **Antigravity (AGY)**, **Cursor**, and autonomous agents directly to your home solar & battery hardware via the **Model Context Protocol (MCP)** — with real-time telemetry, weather-aware overnight depletion forecasting, what-if capacity simulations, historical outage postmortems, multi-channel alerts, a localhost-first web dashboard, and safe dry-run-first inverter control.
 
-## The Problem
+Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the entire platform around a clean **pluggable adapter architecture** covering the **top 5 home solar ecosystems** plus a zero-config physics-based **Demo simulator**.
 
-On cloudy/rainy days, the inverter safety cuts off at 20% SOC. Solar doesn't produce enough to recover until 9-10am. You lose power from ~4-7am until ~10am. This monitor warns you **the evening before** so you can reduce consumption.
+---
 
-## Quick Start
+## Supported Home Solar Systems (Top 5 + Simulator)
+
+| Adapter | Systems & Inverters | Connection | Backfill | Remote Control *(opt-in)* | Aliases |
+|---------|---------------------|------------|----------|---------------------------|---------|
+| **`solark`** | **Sol-Ark** Hybrid Inverters | Cloud (MySolArk OAuth2) | 5-min intervals | TOU reserve & mode | `sol-ark`, `mysolark` |
+| **`enphase`** | **Enphase** IQ Microinverters & IQ Battery | Local IQ Gateway (LAN) + Enlighten v4 | Cloud telemetry | Read-only | `envoy`, `enlighten` |
+| **`solaredge`** | **SolarEdge** Home Hub, HD-Wave, Energy Bank | Cloud Monitoring API | 15-min intervals | Read-only | `solar-edge` |
+| **`tesla`** | **Tesla** Powerwall & Tesla Solar | Fleet Cloud API + Local Gateway | Calendar history | Backup reserve & mode | `powerwall`, `tesla-powerwall` |
+| **`fronius`** | **Fronius** GEN24 Plus, Symo, Primo + BYD | Local Solar API v1 (LAN) + Solar.web | Local archive | Read-only | `gen24`, `solarweb` |
+| **`demo`** | **Built-in Virtual Solar Simulator** | Local simulated (zero credentials) | 5-min synthesis | Backup reserve & mode | `mock`, `simulator`, `sim` |
+
+Third-party adapters are auto-discovered via Python entry points (`solar_monitor.adapters`). See [docs/adapters.md](docs/adapters.md) to configure any system or write your own adapter in ~80 lines.
+
+---
+
+## Quick Start (Try in 60 Seconds — No Hardware Needed)
 
 ```bash
-git clone https://github.com/thoughtpunch/solarark_monitor.git
-cd solarark_monitor
+git clone https://github.com/thoughtpunch/solar-monitor.git
+cd solar-monitor
+
 python3 -m venv venv
 source venv/bin/activate
-pip install -e .
+pip install -e ".[dev]"
 
+# Zero-config smoke test using the built-in physics simulator
+solar-monitor adapters
+solar-monitor status --adapter demo
+solar-monitor forecast --overnight --adapter demo
+```
+
+To connect your real solar hardware, copy `.env.example` to `.env` and fill in your adapter's credentials:
+
+```bash
 cp .env.example .env
-# Edit .env with your MySolArk credentials and location
-
-python -m solar_monitor          # Start monitoring
-python -m solar_monitor.web      # Web dashboard at http://localhost:8077
-cd widget && swift SolarWidget.swift  # Menu bar widget
+# Set SOLAR_ADAPTER=solark (or enphase, solaredge, tesla, fronius) + credentials
+solar-monitor health
 ```
 
-## Configuration (.env)
+> **Existing Sol-Ark users:** If `SOLARK_USERNAME` and `SOLARK_PASSWORD` are set in `.env`, Solar Monitor automatically selects the `solark` adapter. Use `solar-monitor run` (or `python -m solar_monitor`) to start the continuous monitoring loop.
 
-```
-# Required
-SOLARK_USERNAME=your_email@example.com
-SOLARK_PASSWORD=your_password
-SOLARK_PLANT_ID=123456
-LATITUDE=9.27
-LONGITUDE=-83.79
-TZ_OFFSET=-6
-OPENWEATHER_API_KEY=your_key
+---
 
-# Battery config
-BATTERY_CAPACITY_WH=15000         # Total Wh (e.g. 3x 5kWh = 15000)
-BATTERY_SAFETY_CUTOFF=20          # Inverter cutoff %
+## AI & MCP Integration (Claude Code, OpenAI Codex, Antigravity)
 
-# Optional
-WHATSAPP_PHONE=+1234567890
-CHECK_INTERVAL=300                # Seconds between checks
-WEB_PORT=8077
-PLANT_CREATED=2025-01-01          # For backfill start date
-```
+Solar Monitor ships a full-featured **Model Context Protocol (MCP)** server (`solar-monitor-mcp`) supporting both **stdio** and **Streamable HTTP** transports, with proper MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`) and two-layer control protection (`dry_run=True` default + `SOLAR_ALLOW_CONTROL=1` host opt-in).
 
-Find your plant ID in your MySolArk dashboard URL: `https://www.mysolark.com/plants/overview/{PLANT_ID}/2`
+### 1. Register with Your AI Agent
 
-## Auto-Start (macOS launchd)
-
-Edit the plist files to set your paths, then:
+Generate copy-pasteable configs for every client with one command:
 
 ```bash
-# Install all three services
-cp com.solar-monitor.plist ~/Library/LaunchAgents/
-# Create web and widget plists similarly (see docs)
-
-# Load
-launchctl load ~/Library/LaunchAgents/com.solar-monitor.plist
-launchctl load ~/Library/LaunchAgents/com.solar-monitor-web.plist
-launchctl load ~/Library/LaunchAgents/com.solar-monitor-widget.plist
-
-# Check status
-launchctl list | grep solar
-
-# Logs
-tail -f logs/monitor.log
+solar-monitor mcp-config --client all
 ```
 
-All services auto-start on login, auto-restart on crash, and prevent duplicate instances.
-
-## Historical Analysis
+Or register directly via CLI:
 
 ```bash
-# Backfill all available history from MySolArk
-python -m solar_monitor.backfill
+# Claude Code (also pre-configured via project .mcp.json when solar-monitor-mcp is on PATH)
+claude mcp add -s user solar-monitor -- /path/to/venv/bin/solar-monitor-mcp
 
-# Analyze outage patterns and generate capacity planning report
-python -m solar_monitor.analyze
+# OpenAI Codex
+codex mcp add solar-monitor -- /path/to/venv/bin/solar-monitor-mcp
+
+# Antigravity (AGY)
+agy mcp add solar-monitor /path/to/venv/bin/solar-monitor-mcp
+
+# Remote / Streamable HTTP transport (loopback default)
+solar-monitor-mcp --transport streamable-http --host 127.0.0.1 --port 8078
 ```
 
-The analyzer finds every historical outage, determines what SOC and load conditions led to it, and simulates whether adding battery capacity would have prevented it.
+### 2. What AI Agents Can Do (16 MCP Tools · 5 Resources · 4 Prompts)
 
-## Web Dashboard
+| Category | MCP Tools |
+|----------|-----------|
+| **Discovery & Health** | `solar_list_adapters`, `solar_get_system_info`, `solar_health_check` |
+| **Live Telemetry** | `solar_get_status`, `solar_get_weather`, `solar_get_alerts` |
+| **Forecast & What-If** | `solar_forecast_depletion`, `solar_forecast_overnight`, `solar_simulate_scenario` |
+| **Historical Analytics** | `solar_get_readings`, `solar_get_hourly_profile`, `solar_get_daily_summary`, `solar_analyze_outages`, `solar_backfill_history` |
+| **Safe Control** *(dry-run + `SOLAR_ALLOW_CONTROL=1`)* | `solar_set_backup_reserve`, `solar_set_operation_mode` |
+
+**MCP Resources:** `solar://status/current`, `solar://adapters`, `solar://forecast/overnight`, `solar://analytics/hourly-profile`, `solar://analytics/outages`
+
+**MCP Prompts:** `solar_morning_briefing`, `solar_evening_check`, `solar_outage_postmortem`, `solar_optimize_loads`
+
+See [docs/mcp.md](docs/mcp.md) for full tool schemas, JSON response examples, and safety guarantees.
+
+---
+
+## Slash Commands & Agent Workflows
+
+Ready-to-use slash commands are included in `.claude/commands/` (Claude Code), `.agents/skills/solar-monitor/` (Antigravity), and MCP Prompts (Codex / all MCP clients):
+
+| Slash Command | What It Does |
+|---------------|--------------|
+| `/solar-status [adapter]` | Live SOC, PV/load/battery/grid flows, weather, alerts, and depletion forecast |
+| `/solar-forecast [clouds]` | Overnight survival audit + exact wattage reduction targets if at risk |
+| `/solar-outages [cutoff]` | Historical outage root-cause postmortem + safe 6pm SOC threshold |
+| `/solar-optimize [days]` | 30-day hourly usage audit + peak-PV appliance load-shifting plan |
+| `/solar-simulate <params>` | What-if comparison (`+5kWh battery`, `-200W load`, `90% clouds`) |
+| `/solar-control <params>` | Dry-run-first backup reserve & inverter operating mode control |
+
+See [docs/slash-commands.md](docs/slash-commands.md) for examples and workflows across Claude, Codex, and AGY.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Hardware["Home Solar Ecosystems"]
+        SA[Sol-Ark Cloud]
+        EN[Enphase IQ Gateway / Cloud]
+        SE[SolarEdge Monitoring]
+        TS[Tesla Powerwall / Fleet]
+        FR[Fronius GEN24 / Solar.web]
+        DM[Demo Physics Simulator]
+    end
+
+    subgraph Core["Solar Monitor Core"]
+        REG[Adapter Registry & Normalization]
+        FC[Hourly-Profile Forecast & Simulator]
+        DB[(SQLite WAL History)]
+        AL[Multi-Channel Alert Engine]
+        WX[OpenWeatherMap Weather]
+    end
+
+    subgraph Interfaces["AI, Web & Desktop Interfaces"]
+        MCP[MCP Server<br/>stdio + Streamable HTTP]
+        WEB[Vue 3 Dashboard & REST API]
+        CLI[Unified CLI]
+        MAC[macOS Menu Bar Widget]
+    end
+
+    Hardware --> REG
+    REG --> FC
+    REG --> DB
+    WX --> FC
+    FC --> AL
+    Core --> MCP
+    Core --> WEB
+    Core --> CLI
+    Core --> MAC
+```
+
+See [docs/architecture.md](docs/architecture.md) for deep dives into the forecasting algorithm, database schema, and REST API.
+
+---
+
+## CLI, Web Dashboard & Background Daemon
 
 ```bash
-python -m solar_monitor.web
-# http://localhost:8077
+# Continuous monitoring loop (polls every CHECK_INTERVAL seconds)
+solar-monitor run
+
+# Single poll cycle
+solar-monitor run --once --adapter demo
+
+# Localhost-only Vue 3 + Chart.js dashboard & REST API (http://127.0.0.1:8077)
+solar-monitor web
+
+# Backfill historical interval data into SQLite
+solar-monitor backfill --start 2026-01-01
+
+# Outage postmortem & capacity planning report
+solar-monitor analyze
+
+# Safe dry-run control preview (live hardware writes require --apply AND SOLAR_ALLOW_CONTROL=1)
+solar-monitor control --adapter demo --reserve 30 --mode backup_only
 ```
 
-- Battery SOC, solar production, load, hours remaining
-- Forecast risk level (ok / watch / warning / critical)
-- 24-hour SOC and power charts
-- Average usage by hour of day
-- Peak and average load stats
-- Weather conditions
+---
 
-## Project Structure
+## Related Projects & Prior Art
 
+Solar Monitor builds on and complements a vibrant open-source home energy, solar inverter, and MCP ecosystem:
+
+### Multi-Vendor Solar Monitoring, Forecasting & Optimization
+- [**evcc**](https://github.com/evcc-io/evcc) — Open-source solar surplus EV charging and home energy management controller
+- [**Home Assistant**](https://github.com/home-assistant/core) — Local-first home automation platform with built-in Energy Dashboard and native Enphase/Fronius/Tesla integrations
+- [**EMHASS**](https://github.com/davidusb-geek/emhass) — MILP-based Energy Management optimization for Home Assistant
+- [**Predbat (batpred)**](https://github.com/springfall2008/batpred) — Predictive home battery charging & tariff automation for Home Assistant
+- [**pvlib-python**](https://github.com/pvlib/pvlib-python) — Scientific Python library for simulating photovoltaic system performance & solar irradiance
+- [**Sunalyzer**](https://github.com/BorisBrock/Sunalyzer) — Vendor-independent, self-hosted solar monitoring dashboard
+- [**bms-to-inverter**](https://github.com/ai-republic/bms-to-inverter) — Universal BMS-to-inverter bridge over RS485, Modbus, and CAN
+- [**Monitor My Solar**](https://github.com/Monitor-My-Solar/monitormysolar) — Local MQTT dongle integration for multi-brand solar inverters
+- [**SolarAssistant HA Integration**](https://github.com/Solar-Assistant/ha_solar_assistant) — Local MQTT bridge for SolarAssistant inverter telemetry
+
+### Vendor-Specific Solar Libraries & Integrations
+- **Sol-Ark / Deye / Sunsynk:** [**kellerza/sunsynk**](https://github.com/kellerza/sunsynk) (Deye/Sunsynk Modbus Python library & HA add-on), [**pbix/HA-solark-PV**](https://github.com/pbix/HA-solark-PV), [**aaronmelton/solark_monitor**](https://github.com/aaronmelton/solark_monitor), [**HammondAutomationHub/HomeAssistant_SolArk**](https://github.com/HammondAutomationHub/HomeAssistant_SolArk)
+- **Tesla Powerwall:** [**jasonacox/pypowerwall**](https://github.com/jasonacox/pypowerwall) (Python API & proxy for local Tesla Powerwall gateways), [**tesla-style-solar-power-card**](https://github.com/reptilex/tesla-style-solar-power-card)
+- **SolarEdge:** [**WillCodeForCats/solaredge-modbus-multi**](https://github.com/WillCodeForCats/solaredge-modbus-multi) (Local Modbus TCP integration for SolarEdge inverters & batteries)
+
+### AI & Model Context Protocol (MCP) Ecosystem
+- [**modelcontextprotocol/servers**](https://github.com/modelcontextprotocol/servers) — Official MCP reference servers
+- [**punkpeye/awesome-mcp-servers**](https://github.com/punkpeye/awesome-mcp-servers) — Curated directory of Model Context Protocol servers
+- [**homeassistant-mcp**](https://github.com/tevonsb/homeassistant-mcp) — MCP server for Home Assistant smart home control
+- [**fronius-mcp-server**](https://github.com/huber/fronius-mcp-server) — TypeScript MCP server for Fronius Solar API v1
+- [**solarnetwork-mcp**](https://github.com/gopisrikrishna/solarnetwork-mcp) — MCP server for SolarNetwork telemetry & diagnostics
+- [**Open Sustainable Technology**](https://github.com/protontypes/open-sustainable-technology) — Open-source directory for climate & renewable energy software
+
+---
+
+## Testing & Quality
+
+```bash
+# Run full test suite with coverage report
+pytest --cov=solar_monitor --cov-report=term-missing
+
+# Lint with ruff
+ruff check src tests
 ```
-src/solar_monitor/
-  __init__.py       Package init (loads .env)
-  __main__.py       Entry point
-  monitor.py        Main monitoring loop
-  forecast.py       Battery depletion + overnight prediction
-  alerts.py         macOS notifications, WhatsApp, situational alerts
-  database.py       SQLite storage and query functions
-  weather.py        OpenWeatherMap integration
-  web.py            HTTP API server for dashboard
-  backfill.py       Historical data import from SolArk API
-  analyze.py        Outage analysis & capacity planning
-web/
-  index.html        Vue 3 + Chart.js dashboard (single file)
-widget/
-  SolarWidget.swift macOS menu bar widget
-```
 
-## API Endpoints (Web Server)
+---
 
-| Endpoint | Description |
-|----------|-------------|
-| `GET /` | Dashboard |
-| `GET /api/current` | Current state (SOC, power, forecast, weather) |
-| `GET /api/readings` | Last 24h of readings |
-| `GET /api/readings/{hours}` | Last N hours of readings |
-| `GET /api/hourly` | Average usage by hour of day |
-| `GET /api/peak` | 7-day peak and average stats |
-| `GET /api/summary` | Today's summary |
-| `GET /api/weather` | 7-day weather history |
+## Documentation
 
-## SolArk Cloud API
+- [Roadmap](ROADMAP.md)
+- [Adapters Guide & Custom Plugin SDK](docs/adapters.md)
+- [MCP Server Reference (Tools, Resources, Prompts)](docs/mcp.md)
+- [Slash Commands & AI Workflows](docs/slash-commands.md)
+- [System Architecture & REST API](docs/architecture.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
 
-Uses the same API as the MySolArk web dashboard:
-
-| Endpoint | Description |
-|----------|-------------|
-| `POST /oauth/token` | Login (password grant, client_id=csp-web) |
-| `GET /api/v1/plant/energy/{id}/flow` | SOC, power flows, charge direction |
-| `GET /api/v1/plant/{id}/realtime` | Today/month/year production stats |
-| `GET /api/v1/plant/energy/{id}/day?date=YYYY-MM-DD` | 5-min interval time series |
-| `GET /api/v1/plant/energy/{id}/month?date=YYYY-MM` | Daily totals per month |
-| `GET /api/v1/plant/energy/{id}/generation/use` | Daily summary (PV, load, battery, grid) |
+---
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](LICENSE).

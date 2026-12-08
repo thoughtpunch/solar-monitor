@@ -180,7 +180,7 @@
         <div class="card-value" style="color:#60a5fa">{{ peak.avg_load_w?.toFixed(0) ?? '--' }}W</div>
       </div>
       <div class="card">
-        <div class="card-label">Avg Night Load</div>
+        <div class="card-label">Today's Avg Load</div>
         <div class="card-value" style="color:#a78bfa">{{ summary.avg_load?.toFixed(0) ?? '--' }}W</div>
         <div class="card-sub">Today's generation: {{ summary.total_generation?.toFixed(1) ?? '--' }}kWh</div>
       </div>
@@ -191,7 +191,7 @@
 </div>
 
 <script>
-const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
+const { createApp, ref, computed, nextTick, onMounted, onUnmounted } = Vue;
 
 createApp({
   setup() {
@@ -210,7 +210,8 @@ createApp({
     let interval = null;
 
     const socClass = computed(() => {
-      const soc = current.value.soc ?? 100;
+      const soc = current.value.soc;
+      if (soc == null) return '';
       if (soc >= 50) return 'soc-ok';
       if (soc >= 30) return 'soc-watch';
       if (soc >= 20) return 'soc-warning';
@@ -219,7 +220,7 @@ createApp({
 
     const hoursLeftStr = computed(() => {
       const h = forecast.value.hours_until_empty;
-      if (!h || h > 100) return '99+';
+      if (h == null || h > 100) return '99+';
       return `${Math.floor(h)}h${Math.floor((h % 1) * 60)}m`;
     });
 
@@ -242,6 +243,7 @@ createApp({
         peak.value = pk;
         summary.value = sm;
         loading.value = false;
+        await nextTick();
         updateCharts();
       } catch (e) {
         console.error('Fetch error:', e);

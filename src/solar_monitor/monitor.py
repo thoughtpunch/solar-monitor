@@ -1,121 +1,143 @@
 #!/usr/bin/env python3
-"""Solar battery monitor — alerts when battery is trending towards depletion."""
+"""Universal home solar & battery monitor — works with any registered solar adapter."""
 
-import os
-import sys
-import time
+from __future__ import annotations
+
 import json
 import logging
-from datetime import datetime
+import os
+import tempfile
+import time
 from dataclasses import asdict
-from pysolark import SolArkClient
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
 
-from solar_monitor.forecast import forecast_battery, forecast_overnight, set_sun_times, BATTERY_CAPACITY_WH
+from solar_monitor import __version__, get_data_dir, load_env
+from solar_monitor.adapters import BaseSolarAdapter, get_adapter
 from solar_monitor.alerts import (
     check_and_alert,
     check_overnight_alert,
     check_situational_alerts,
 )
 from solar_monitor.database import (
+    get_average_nighttime_load,
     init_db,
+    store_forecast,
     store_reading,
     store_weather,
-    store_forecast,
-    get_average_nighttime_load,
 )
+from solar_monitor.forecast import (
+    BATTERY_CAPACITY_WH,
+    BATTERY_SAFETY_CUTOFF,
+    OvernightForecast,
+    forecast_battery,
+    forecast_overnight,
+    get_sunrise_sunset,
+    set_sun_times,
+)
+from solar_monitor.models import EnergyStats
 from solar_monitor.weather import get_current_weather, get_tomorrow_cloud_forecast
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
-)
 logger = logging.getLogger(__name__)
 
-# Config
-USERNAME = os.getenv("SOLARK_USERNAME")
-PASSWORD = os.getenv("SOLARK_PASSWORD")
-PLANT_ID = int(os.getenv("SOLARK_PLANT_ID", "0"))
-WHATSAPP_PHONE = os.getenv("WHATSAPP_PHONE")
-CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL", "300"))  # 5 minutes
-WEATHER_INTERVAL = 1800  # 30 min
+CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL", "300"))
+WEATHER_INTERVAL = 1800
 
-_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-WIDGET_DATA_PATH = os.path.join(_PROJECT_ROOT, "widget_data.json")
-
-_last_weather_check = 0
-_last_weather: dict | None = None
-_last_overnight_forecast_date: str | None = (
-    None  # Track which day we've run overnight for
-)
+_last_weather_check: float = 0.0
+_last_weather: dict[str, Any] | None = None
+_last_overnight_forecast_date: str | None = None
+_last_tomorrow_clouds_date: str | None = None
+_last_tomorrow_clouds: float = 50.0
 
 
-def fetch_weather() -> dict | None:
+def _resolve_widget_data_path(output_path: str | None = None) -> Path:
+    if output_path:
+        return Path(output_path)
+    explicit = os.getenv("SOLAR_WIDGET_DATA_PATH", "").strip()
+    if explicit:
+        return Path(explicit)
+    return get_data_dir() / "widget_data.json"
+
+
+def fetch_weather(force: bool = False) -> dict[str, Any] | None:
     """Fetch and store weather, throttled to WEATHER_INTERVAL."""
     global _last_weather_check, _last_weather
     now = time.time()
-    if now - _last_weather_check < WEATHER_INTERVAL and _last_weather:
+    if not force and now - _last_weather_check < WEATHER_INTERVAL and _last_weather:
         return _last_weather
 
     weather = get_current_weather()
     if weather:
         store_weather(**weather)
-        # Feed real sunrise/sunset into forecast engine
         if weather.get("sunrise") and weather.get("sunset"):
             set_sun_times(weather["sunrise"], weather["sunset"])
         _last_weather = weather
         _last_weather_check = now
         logger.info(
-            f"Weather: {weather['description']}, {weather['temp']}°C, "
-            f"clouds {weather['clouds']}% | "
-            f"Sunrise {weather['sunrise'][11:16]} Sunset {weather['sunset'][11:16]}"
+            "Weather: %s, %s°C, clouds %s%%",
+            weather["description"],
+            weather["temp"],
+            weather["clouds"],
         )
     return weather
 
 
 def write_widget_data(
-    soc,
-    pv_power,
-    load_power,
-    battery_power,
-    is_charging,
-    forecast,
-    weather,
-    overnight=None,
-):
-    """Write current state to JSON for the macOS widget and web dashboard."""
-    from solar_monitor.forecast import get_sunrise_sunset
-    from datetime import timedelta
+    soc: float,
+    pv_power: float,
+    load_power: float,
+    battery_power: float,
+    is_charging: bool,
+    forecast: Any,
+    weather: dict[str, Any] | None,
+    overnight: OvernightForecast | None = None,
+    *,
+    adapter_name: str = "solark",
+    site_id: str = "",
+    grid_power: float = 0.0,
+    etoday: float = 0.0,
+    battery_capacity_wh: float = BATTERY_CAPACITY_WH,
+    output_path: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Atomically write current state JSON for the macOS widget and web dashboard."""
+    dt = now or datetime.now()
+    sunrise_today, sunset_today = get_sunrise_sunset(dt)
+    sunrise_tomorrow, _ = get_sunrise_sunset(dt + timedelta(days=1))
 
-    now = datetime.now()
-    sunrise_today, sunset_today = get_sunrise_sunset(now)
-    sunrise_tomorrow, _ = get_sunrise_sunset(now + timedelta(days=1))
+    is_nighttime = dt >= sunset_today or dt < sunrise_today
 
-    is_nighttime = now >= sunset_today or now < sunrise_today
-
-    # Show the NEXT sun event — sunset if daytime, sunrise if nighttime
-    if now < sunset_today:
+    if dt < sunrise_today:
+        next_sun_event = "sunrise"
+        next_sun_time = sunrise_today
+    elif dt < sunset_today:
         next_sun_event = "sunset"
         next_sun_time = sunset_today
     else:
         next_sun_event = "sunrise"
         next_sun_time = sunrise_tomorrow
 
-    hours_until_sun = max(0, (next_sun_time - now).total_seconds() / 3600)
+    hours_until_sun = max(0.0, (next_sun_time - dt).total_seconds() / 3600)
 
-    # Wall-clock time when battery will hit cutoff
     hours_until_empty = min(forecast.hours_until_empty, 999)
-    if hours_until_empty < 999:
-        empty_at = (now + timedelta(hours=hours_until_empty)).strftime("%H:%M")
-    else:
-        empty_at = None
+    empty_at = (
+        (dt + timedelta(hours=hours_until_empty)).strftime("%H:%M")
+        if hours_until_empty < 999
+        else None
+    )
 
-    data = {
-        "updated": now.isoformat(),
+    data: dict[str, Any] = {
+        "updated": dt.isoformat(timespec="seconds"),
+        "adapter": adapter_name,
+        "site_id": site_id,
+        "simulated": adapter_name == "demo",
         "soc": soc,
         "pv_power": pv_power,
         "load_power": load_power,
         "battery_power": battery_power,
+        "grid_power": grid_power,
+        "etoday": etoday,
         "is_charging": is_charging,
         "is_nighttime": is_nighttime,
         "sun": {
@@ -134,8 +156,10 @@ def write_widget_data(
             "will_deplete": forecast.will_deplete,
             "drain_rate_w": forecast.drain_rate_w,
             "drain_pct_per_hour": round(
-                (forecast.drain_rate_w / BATTERY_CAPACITY_WH) * 100, 1
-            ) if forecast.drain_rate_w > 0 else 0,
+                (forecast.drain_rate_w / battery_capacity_wh) * 100, 1
+            )
+            if forecast.drain_rate_w > 0 and battery_capacity_wh > 0
+            else 0.0,
             "risk_level": forecast.risk_level,
             "empty_at": empty_at,
         },
@@ -143,191 +167,227 @@ def write_widget_data(
     }
     if overnight:
         data["overnight"] = asdict(overnight)
-    with open(WIDGET_DATA_PATH, "w") as f:
-        json.dump(data, f, indent=2, default=str)
+
+    target_path = _resolve_widget_data_path(output_path)
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic write via temp file in same directory so concurrent readers never see partial JSON
+    fd, tmp_name = tempfile.mkstemp(dir=target_path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2, default=str)
+        os.replace(tmp_name, target_path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+    return data
 
 
-def run_overnight_forecast(soc: float, weather: dict | None) -> object | None:
-    """Run the evening/overnight forecast using tomorrow's weather.
+def run_overnight_forecast(
+    soc: float,
+    weather: dict[str, Any] | None = None,
+    *,
+    force: bool = False,
+    now: datetime | None = None,
+    battery_capacity_wh: float = BATTERY_CAPACITY_WH,
+    safety_cutoff: float = BATTERY_SAFETY_CUTOFF,
+    adapter_name: str | None = None,
+) -> OvernightForecast | None:
+    """Run the evening/overnight forecast using tomorrow's cached weather."""
+    global _last_overnight_forecast_date, _last_tomorrow_clouds_date, _last_tomorrow_clouds
 
-    This is the critical prediction. Starting at 4pm, we forecast:
-    - How much battery we'll drain overnight (sunset -> usable solar)
-    - Whether we'll hit 20% cutoff before solar kicks in
-    - What load reduction is needed if at risk
+    dt = now or datetime.now()
+    today = dt.strftime("%Y-%m-%d")
 
-    Uses historical avg nighttime load from SQLite for better accuracy.
-    """
-    global _last_overnight_forecast_date
-
-    now = datetime.now()
-    today = now.strftime("%Y-%m-%d")
-
-    # Run overnight forecast from 4pm onwards, refresh every check cycle
-    if now.hour < 16:
+    if not force and 8 <= dt.hour < 16:
         return None
 
-    # Get tomorrow's cloud forecast
-    tomorrow_clouds = get_tomorrow_cloud_forecast()
+    if _last_tomorrow_clouds_date != today:
+        _last_tomorrow_clouds = get_tomorrow_cloud_forecast()
+        _last_tomorrow_clouds_date = today
+    tomorrow_clouds = _last_tomorrow_clouds
 
-    # Get historical overnight load (last 7 days, 6pm-6am)
-    avg_night_load = get_average_nighttime_load()
+    avg_night_load = get_average_nighttime_load(adapter=adapter_name)
     if avg_night_load <= 0:
-        avg_night_load = 500.0  # Sensible default until we have history
-        logger.info(f"No overnight load history yet, using default: {avg_night_load}W")
+        avg_night_load = 500.0
 
     overnight = forecast_overnight(
         current_soc=soc,
         avg_overnight_load_w=avg_night_load,
         tomorrow_cloud_pct=tomorrow_clouds,
-        now=now,
+        now=dt,
+        battery_capacity_wh=battery_capacity_wh,
+        safety_cutoff=safety_cutoff,
     )
 
     if _last_overnight_forecast_date != today:
-        # First overnight forecast of the day — log it prominently
-        logger.info("=" * 60)
-        logger.info("OVERNIGHT FORECAST")
-        logger.info(f"  SOC now:            {soc:.0f}%")
-        logger.info(f"  Avg night load:     {avg_night_load:.0f}W")
-        logger.info(f"  Tomorrow clouds:    {tomorrow_clouds:.0f}%")
         logger.info(
-            f"  Usable solar at:    {overnight.tomorrow_usable_solar_hour:.0f}:00"
+            "Overnight forecast: SOC=%.0f%% | Load=%.0fW | Clouds=%.0f%% | "
+            "SOC@usable=%.0f%% | Risk=%s",
+            soc,
+            avg_night_load,
+            tomorrow_clouds,
+            overnight.estimated_soc_at_10am,
+            overnight.risk_level.upper(),
         )
-        logger.info(f"  Hours on battery:   {overnight.hours_on_battery:.1f}h")
-        logger.info(f"  Energy needed:      {overnight.energy_needed_wh:.0f}Wh")
-        logger.info(f"  Energy available:   {overnight.energy_available_wh:.0f}Wh")
-        logger.info(f"  Surplus/deficit:    {overnight.surplus_deficit_wh:+.0f}Wh")
-        logger.info(f"  SOC at 10am:        {overnight.estimated_soc_at_10am:.0f}%")
-        logger.info(f"  Empty at:           {overnight.estimated_empty_time}")
-        logger.info(f"  Risk:               {overnight.risk_level.upper()}")
-        logger.info(f"  >> {overnight.action_needed}")
-        logger.info("=" * 60)
         _last_overnight_forecast_date = today
-    else:
-        logger.info(
-            f"Overnight: SOC@10am ~{overnight.estimated_soc_at_10am:.0f}% | "
-            f"Risk: {overnight.risk_level.upper()} | "
-            f"Empty at: {overnight.estimated_empty_time}"
-        )
 
     return overnight
 
 
-def check_battery(client: SolArkClient) -> None:
-    """Fetch current data, store it, forecast, and alert."""
+def check_battery(
+    adapter: BaseSolarAdapter,
+    *,
+    send_alerts: bool = True,
+    write_widget: bool = True,
+) -> dict[str, Any] | None:
+    """Poll adapter, store reading, run forecasts, update widget JSON, and alert."""
     try:
-        try:
-            flow = client.get_plant_energy_flow(PLANT_ID)
-        except Exception as auth_err:
-            if "401" in str(auth_err) or "Unauthorized" in str(auth_err):
-                logger.info("Token expired, re-authenticating...")
-                client.login()
-                flow = client.get_plant_energy_flow(PLANT_ID)
-            else:
-                raise
-        realtime = client.get_plant_realtime(PLANT_ID)
-
-        soc = flow.soc
-        pv_power = flow.pv_power
-        load_power = flow.load_power
-        battery_power = flow.battery_power
-        grid_power = flow.grid_power
-        is_charging = flow.to_battery
-
-        store_reading(
-            soc=soc,
-            pv_power=pv_power,
-            load_power=load_power,
-            battery_power=battery_power,
-            grid_power=grid_power,
-            is_charging=is_charging,
-            etoday=realtime.etoday,
-            emonth=realtime.emonth,
-            eyear=realtime.eyear,
-            etotal=realtime.etotal,
-        )
-
-        logger.info(
-            f"SOC: {soc}% | PV: {pv_power}W | Load: {load_power}W | "
-            f"Batt: {battery_power}W ({'↑chrg' if is_charging else '↓drain'}) | "
-            f"Today: {realtime.etoday}kWh"
-        )
-
-        # Use historical nighttime load for better prediction
-        avg_night_load = get_average_nighttime_load()
-        effective_load = avg_night_load if avg_night_load > 0 else load_power
-
-        # Current weather + cloud cover
-        weather = fetch_weather()
-        cloud_cover = weather["clouds"] if weather else 50.0
-
-        # Real-time forecast
-        fc = forecast_battery(
-            soc=soc,
-            load_power_w=effective_load,
-            pv_power_w=pv_power,
-            battery_power_w=battery_power,
-            is_charging=is_charging,
-            now=datetime.now(),
-            cloud_cover=cloud_cover,
-        )
-        store_forecast(fc, cloud_cover=cloud_cover)
-
-        logger.info(
-            f"Realtime: SOC@usable ~{fc.estimated_soc_at_usable:.0f}% | "
-            f"Empty in {fc.hours_until_empty:.1f}h | "
-            f"Risk: {fc.risk_level.upper()}"
-        )
-
-        # Overnight forecast (runs from 4pm onward)
-        overnight = run_overnight_forecast(soc, weather)
-
-        # Write widget data
-        write_widget_data(
-            soc,
-            pv_power,
-            load_power,
-            battery_power,
-            is_charging,
-            fc,
-            weather,
-            overnight,
-        )
-
-        # Send alerts — forecast-based, overnight, and situational
-        check_and_alert(fc, whatsapp_phone=WHATSAPP_PHONE)
-        if overnight:
-            check_overnight_alert(overnight, whatsapp_phone=WHATSAPP_PHONE)
-        check_situational_alerts(
-            soc=soc,
-            load_power_w=load_power,
-            pv_power_w=pv_power,
-            is_charging=is_charging,
-            whatsapp_phone=WHATSAPP_PHONE,
-        )
-
+        flow = adapter.get_power_flow()
     except Exception as e:
-        logger.error(f"Error checking battery: {e}", exc_info=True)
+        logger.error("Error reading power flow (%s): %s", adapter.name, e)
+        return None
+
+    # Decouple cumulative energy stats so a secondary failure never discards live flow
+    try:
+        stats = adapter.get_energy_stats()
+    except Exception as e:
+        logger.warning("Energy stats unavailable (%s): %s", adapter.name, e)
+        stats = EnergyStats()
+
+    store_reading(
+        soc=flow.soc,
+        pv_power=flow.pv_power,
+        load_power=flow.load_power,
+        battery_power=flow.battery_power,
+        grid_power=flow.grid_power,
+        is_charging=flow.is_charging,
+        etoday=stats.etoday,
+        emonth=stats.emonth,
+        eyear=stats.eyear,
+        etotal=stats.etotal,
+        adapter=adapter.name,
+        timestamp=flow.timestamp,
+        site_id=flow.site_id,
+    )
+
+    logger.info(
+        "[%s] SOC: %.1f%% | PV: %.0fW | Load: %.0fW | Batt: %.0fW (%s) | Today: %.2fkWh",
+        adapter.name,
+        flow.soc,
+        flow.pv_power,
+        flow.load_power,
+        flow.battery_power,
+        "↑chrg" if flow.is_charging else "↓drain",
+        stats.etoday,
+    )
+
+    weather = fetch_weather()
+    cloud_cover = float(weather["clouds"]) if weather else 50.0
+
+    fc = forecast_battery(
+        soc=flow.soc,
+        load_power_w=flow.load_power,
+        pv_power_w=flow.pv_power,
+        battery_power_w=flow.battery_power,
+        is_charging=flow.is_charging,
+        now=datetime.now(),
+        battery_capacity_wh=adapter.battery_capacity_wh,
+        cloud_cover=cloud_cover,
+        safety_cutoff=adapter.safety_cutoff_pct,
+    )
+    store_forecast(fc, cloud_cover=cloud_cover)
+
+    overnight = run_overnight_forecast(
+        flow.soc,
+        weather,
+        battery_capacity_wh=adapter.battery_capacity_wh,
+        safety_cutoff=adapter.safety_cutoff_pct,
+        adapter_name=adapter.name,
+    )
+
+    snapshot: dict[str, Any] = {
+        "simulated": adapter.name == "demo",
+        "flow": flow.to_dict(),
+        "energy": stats.to_dict(),
+        "forecast": fc.to_dict(),
+        "overnight": overnight.to_dict() if overnight else None,
+        "weather": weather,
+    }
+
+    if write_widget:
+        try:
+            write_widget_data(
+                flow.soc,
+                flow.pv_power,
+                flow.load_power,
+                flow.battery_power,
+                flow.is_charging,
+                fc,
+                weather,
+                overnight,
+                adapter_name=adapter.name,
+                site_id=flow.site_id,
+                grid_power=flow.grid_power,
+                etoday=stats.etoday,
+                battery_capacity_wh=adapter.battery_capacity_wh,
+            )
+        except Exception as e:
+            logger.error("Failed to write widget snapshot: %s", e)
+
+    if send_alerts:
+        whatsapp = os.getenv("WHATSAPP_PHONE")
+        check_and_alert(fc, whatsapp_phone=whatsapp)
+        if overnight:
+            check_overnight_alert(overnight, whatsapp_phone=whatsapp)
+        check_situational_alerts(
+            soc=flow.soc,
+            load_power_w=flow.load_power,
+            pv_power_w=flow.pv_power,
+            is_charging=flow.is_charging,
+            whatsapp_phone=whatsapp,
+            battery_capacity_wh=adapter.battery_capacity_wh,
+            safety_cutoff=adapter.safety_cutoff_pct,
+            grid_connected=flow.grid_connected,
+            grid_power_w=flow.grid_power,
+        )
+
+    return snapshot
 
 
-def main():
-    if not USERNAME or not PASSWORD:
-        print("Set SOLARK_USERNAME and SOLARK_PASSWORD in .env")
-        sys.exit(1)
-
+def main(adapter_name: str | None = None, once: bool = False) -> int:
+    load_env()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
     init_db()
+    adapter = get_adapter(adapter_name)
+    if adapter.name == "demo":
+        logger.warning(
+            "Running with simulated Demo adapter (no hardware credentials configured)."
+        )
+    adapter.authenticate()
+    info = adapter.get_system_info()
+    interval = int(os.getenv("CHECK_INTERVAL", str(CHECK_INTERVAL)))
 
-    logger.info(f"Solar Monitor v0.1.0 — Plant {PLANT_ID}")
-    logger.info(f"Check interval: {CHECK_INTERVAL}s")
-    logger.info(f"WhatsApp: {'enabled' if WHATSAPP_PHONE else 'disabled'}")
+    logger.info(
+        "Solar Monitor v%s — Adapter: %s (%s) | Site: %s",
+        __version__,
+        adapter.display_name,
+        info.connection_mode,
+        info.site_id,
+    )
+    logger.info("Check interval: %ss", interval)
 
-    client = SolArkClient(username=USERNAME, password=PASSWORD)
-    client.login()
-    logger.info("Connected to SolArk API")
+    if once:
+        return 0 if check_battery(adapter) is not None else 1
 
     while True:
-        check_battery(client)
-        time.sleep(CHECK_INTERVAL)
+        check_battery(adapter)
+        time.sleep(interval)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
