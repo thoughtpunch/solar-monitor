@@ -64,11 +64,11 @@ agy mcp list
 
 ---
 
-## MCP Tools (16)
+## MCP Tools (20)
 
 | Tool | Parameters | Annotations | Description |
 |------|------------|-------------|-------------|
-| `solar_list_adapters` | *(none)* | read-only, local | Lists all 6 built-in adapters (+ plugins), capabilities, aliases, config schemas, and active adapter. |
+| `solar_list_adapters` | *(none)* | read-only, local | Lists all 9 built-in adapters (+ plugins), capabilities, aliases, config schemas, and active adapter. |
 | `solar_get_system_info` | `adapter?` | read-only, local | Returns inverter model, site ID, battery capacity Wh, safety cutoff %, backup reserve %, mode, and capabilities. |
 | `solar_health_check` | `adapter?` | read-only, open-world | Live connectivity, auth check, latency (ms), and SQLite database statistics. |
 | `solar_get_status` | `adapter?`, `include_weather=false` | read-only, open-world | Live power flow, energy totals, realtime depletion forecast, active situational alerts, and optional weather. |
@@ -80,6 +80,10 @@ agy mcp list
 | `solar_get_daily_summary` | `date?`, `days=7`, `adapter?` | read-only, local | Daily generation, min/max SOC, average/peak load for a YYYY-MM-DD date or recent N days. |
 | `solar_analyze_outages` | `safety_cutoff_pct?`, `adapter?` | read-only, local | Detects all past cutoff events, back-predicts evening SOC/load causes, and calculates safe 6pm alert threshold. |
 | `solar_get_weather` | *(none)* | read-only, open-world | Current weather, sunrise/sunset, cloud cover %, tomorrow's daylight clouds, and solar production multiplier. |
+| `solar_get_irradiance_forecast` | `hours=24`, `array_peak_w=6500` | read-only, open-world | Zero-API-key Open-Meteo hourly solar irradiance (GHI W/m²) & thermal-derated PV yield forecast. |
+| `solar_surplus_advisor` | `adapter?`, `requested_load_w?`, `ev_voltage=240`, `battery_priority_soc=85` | read-only, open-world | evcc-inspired real-time solar surplus advisor: usable surplus W, recommended 240V EV charging Amps, and verdicts for 9 appliances + custom wattage. |
+| `solar_plan_tou` | `adapter?`, `off_peak_rate=0.12`, `mid_peak_rate=0.24`, `peak_rate=0.45`, `export_rate=0.08`, `peak_hours?`, `off_peak_hours?`, `array_peak_w=6500` | read-only, open-world | EMHASS/Predbat-inspired 24-hour Time-of-Use tariff & battery schedule planner with guaranteed non-negative savings vs baseline self-consumption. |
+| `solar_diagnose_system` | `adapter?`, `array_peak_w=6500` | read-only, open-world | Automated system health score (0–100) & anomaly detector: PV underperformance, phantom night loads, battery/inverter thermals, stale telemetry, SOC flatlines, recurring cutoffs. |
 | `solar_get_alerts` | `adapter?`, `limit=20` | read-only, open-world | Dry-run evaluation of live situational alert rules + recent stored alert log. |
 | `solar_backfill_history` | `start_date`, `end_date?`, `adapter?` | local DB write, open-world | Imports historical interval telemetry from the adapter into SQLite and recomputes daily summaries. |
 | `solar_set_backup_reserve` | `reserve_pct`, `dry_run=true`, `adapter?` | destructive, open-world | Adjusts minimum battery backup reserve (0–100%). **Dry-run by default; live hardware requires `SOLAR_ALLOW_CONTROL=1`.** |
@@ -124,7 +128,7 @@ agy mcp list
 
 ---
 
-## MCP Resources (5)
+## MCP Resources (6)
 
 | URI | Description |
 |-----|-------------|
@@ -133,10 +137,11 @@ agy mcp list
 | `solar://forecast/overnight` | Current overnight survival forecast JSON |
 | `solar://analytics/hourly-profile` | 30-day hourly home consumption profile JSON |
 | `solar://analytics/outages` | Historical outage analysis & threshold report JSON |
+| `solar://analytics/diagnostics` | Automated system health score & fault diagnostics report JSON |
 
 ---
 
-## MCP Prompts (4)
+## MCP Prompts (6)
 
 | Prompt | Purpose |
 |--------|---------|
@@ -144,6 +149,8 @@ agy mcp list
 | `solar_evening_check` | Overnight survival audit + quantified wattage-shedding targets if at risk |
 | `solar_outage_postmortem` | Historical outage root-cause analysis + 5kWh/10kWh battery upgrade simulation |
 | `solar_optimize_loads` | 30-day hourly load analysis to shift heavy evening/night loads into peak solar hours |
+| `solar_surplus_check` | Real-time EV charging amps & appliance solar-surplus scheduling check |
+| `solar_tou_plan` | 24-hour Time-of-Use arbitrage schedule, savings audit, and safe dry-run reserve preview |
 
 ---
 

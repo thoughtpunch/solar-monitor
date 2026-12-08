@@ -328,18 +328,34 @@ def test_surplus_advisor_and_tou_planner():
     assert res_lo["custom_load"]["can_run_now"] is False
     assert res_lo["recommended_ev_amps_240v"] == 0
 
-    # TOU planner with profitable arbitrage spread ($0.10 off-peak vs $0.50 peak)
+    # TOU planner with low SOC + cloudy/zero PV and wide tariff spread ($0.10 off-peak vs $0.50 peak)
     plan = tou.plan_tou_schedule(
-        current_soc=30.0,
+        current_soc=25.0,
         off_peak_rate=0.10,
         peak_rate=0.50,
         export_rate=0.06,
-        irradiance=irr,
+        irradiance=None,
         now=datetime(2026, 6, 15, 0, 0),
     )
     assert plan["arbitrage_profitable"] is True
+    assert plan["recommended_strategy"] == "tou_arbitrage"
     assert len(plan["schedule"]) == 24
-    assert plan["summary"]["estimated_24h_savings"] >= 0
+    assert plan["summary"]["estimated_24h_savings"] > 0
+    assert plan["summary"]["optimized_24h_cost"] < plan["summary"]["baseline_24h_cost"]
+
+    # High SOC + abundant solar must NEVER recommend a worse-than-baseline TOU plan
+    sunny_plan = tou.plan_tou_schedule(
+        current_soc=90.0,
+        off_peak_rate=0.12,
+        peak_rate=0.45,
+        export_rate=0.08,
+        irradiance=irr,
+        now=datetime(2026, 6, 15, 17, 0),
+    )
+    assert sunny_plan["summary"]["optimized_24h_cost"] <= sunny_plan["summary"]["baseline_24h_cost"]
+    assert sunny_plan["summary"]["estimated_24h_savings"] >= 0.0
+    assert sunny_plan["recommended_strategy"] == "self_consumption"
+    assert sunny_plan["summary"]["recommended_grid_charge_hours"] == []
 
 
 def test_diagnostics_detects_all_anomalies():

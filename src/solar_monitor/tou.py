@@ -79,10 +79,17 @@ def plan_tou_schedule(
     dt0 = (now or datetime.now()).replace(minute=0, second=0, microsecond=0)
     pv_by_idx: list[float] = []
     if irradiance and irradiance.hourly:
+        by_ts_hour = {p.timestamp[:13]: p.predicted_pv_w for p in irradiance.hourly}
+        by_clock_hour = {p.hour: p.predicted_pv_w for p in irradiance.hourly}
         for i in range(24):
-            pv_by_idx.append(
-                irradiance.hourly[i].predicted_pv_w if i < len(irradiance.hourly) else 0.0
-            )
+            dt_i = dt0 + timedelta(hours=i)
+            key = dt_i.strftime("%Y-%m-%dT%H")
+            if key in by_ts_hour:
+                pv_by_idx.append(by_ts_hour[key])
+            elif dt_i.hour in by_clock_hour:
+                pv_by_idx.append(by_clock_hour[dt_i.hour])
+            else:
+                pv_by_idx.append(0.0)
     else:
         pv_by_idx = [0.0] * 24
 
@@ -100,8 +107,8 @@ def plan_tou_schedule(
         if h in peak_set:
             peak_deficit_wh += max(0.0, default_loads.get(h, 600.0) - pv_by_idx[i])
 
-    # Worth grid-charging off-peak if arbitrage spread covers ~12% round-trip battery loss
-    arbitrage_profitable = (peak_rate * 0.88) > off_peak_rate
+    # Worth evaluating off-peak grid-charging if tariff spread covers ~12% round-trip battery loss
+    tariff_spread_profitable = (peak_rate * 0.88) > off_peak_rate
     target_precharge_soc = min(
         95.0,
         safety_cutoff_pct + (peak_deficit_wh / battery_capacity_wh) * 100.0 + 10.0,
@@ -135,7 +142,7 @@ def plan_tou_schedule(
                 action = "export_surplus" if overflow > 100.0 else "self_consume"
             else:
                 deficit_wh = abs(net_w)
-                if enable_tou and tier == "off_peak" and arbitrage_profitable:
+                if enable_tou and tier == "off_peak" and tariff_spread_profitable:
                     # Preserve battery for peak & top up to precharge target at cheap off-peak rate
                     grid_import_wh = deficit_wh
                     if soc < target_precharge_soc:
@@ -176,11 +183,23 @@ def plan_tou_schedule(
             )
         return plan, total_cost
 
-    _, baseline_cost = _simulate(enable_tou=False)
-    tou_plan, optimized_cost = _simulate(enable_tou=True)
-    savings = baseline_cost - optimized_cost
+    baseline_plan, baseline_cost = _simulate(enable_tou=False)
+    tou_plan, tou_cost = _simulate(enable_tou=True)
 
-    charge_hours = [p.hour for p in tou_plan if p.action == "grid_charge"]
+    # Never recommend a TOU plan that costs more than baseline self-consumption
+    if tariff_spread_profitable and tou_cost < baseline_cost - 1e-4:
+        selected_plan = tou_plan
+        optimized_cost = tou_cost
+        savings = baseline_cost - optimized_cost
+        recommended_strategy = "tou_arbitrage"
+    else:
+        selected_plan = baseline_plan
+        optimized_cost = baseline_cost
+        savings = 0.0
+        recommended_strategy = "self_consumption"
+
+    arbitrage_profitable = recommended_strategy == "tou_arbitrage"
+    charge_hours = [p.hour for p in selected_plan if p.action == "grid_charge"]
     recommended_reserve = (
         round(min(80.0, max(safety_cutoff_pct, target_precharge_soc * 0.6)), 0)
         if arbitrage_profitable and charge_hours
@@ -189,6 +208,7 @@ def plan_tou_schedule(
 
     return {
         "arbitrage_profitable": arbitrage_profitable,
+        "recommended_strategy": recommended_strategy,
         "tariff": {
             "off_peak_rate": off_peak_rate,
             "mid_peak_rate": mid_peak_rate,
@@ -206,5 +226,5 @@ def plan_tou_schedule(
             "recommended_backup_reserve_pct": recommended_reserve,
             "recommended_grid_charge_hours": charge_hours,
         },
-        "schedule": [p.to_dict() for p in tou_plan],
+        "schedule": [p.to_dict() for p in selected_plan],
     }
