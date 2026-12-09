@@ -4,12 +4,12 @@
 
 <p align="center">
   <a href="https://github.com/thoughtpunch/solar-monitor/actions/workflows/ci.yml"><img src="https://github.com/thoughtpunch/solar-monitor/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://pypi.org/project/solar-monitor/"><img src="https://img.shields.io/pypi/v/solar-monitor?color=0ea5e9" alt="PyPI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License: MIT" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
   <a href="https://github.com/thoughtpunch/homebrew-tap"><img src="https://img.shields.io/badge/homebrew-thoughtpunch%2Ftap-f59e0b.svg" alt="Homebrew" /></a>
   <a href="https://github.com/thoughtpunch/solar-monitor/pkgs/container/solar-monitor"><img src="https://img.shields.io/badge/docker-ghcr.io%20(amd64%20%2B%20arm64)-2496ed.svg" alt="Docker Multi-Arch" /></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-8b5cf6.svg" alt="MCP Ready" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.4.0-0ea5e9.svg" alt="Version 0.4.0" /></a>
 </p>
 
 # Solar Monitor

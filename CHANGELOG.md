@@ -7,9 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Release Workflow (`PR #8`):** Passed explicit `--repo "${{ github.repository }}"` to `gh release view/upload/create` in `.github/workflows/release.yml` so future tag releases attach wheel, sdist, and `SHA256SUMS.txt` cleanly without requiring a checkout step.
+
+### Changed
+- **CI Dependencies (`PR #1`, `PR #2`):** Bumped `actions/checkout` to `v7` and `actions/setup-python` to `v7` across `.github/workflows/ci.yml`.
+- **README Badges:** Added live PyPI version badge linking to [pypi.org/project/solar-monitor](https://pypi.org/project/solar-monitor/).
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
+- **Live PyPI Publication (`pip install solar-monitor` / `uvx solar-monitor mcp`):**
+  - Published [solar-monitor 0.4.0 on PyPI](https://pypi.org/project/solar-monitor/0.4.0/) via GitHub Actions OIDC Trusted Publishing with SLSA Build Provenance Attestations, and bumped [thoughtpunch/homebrew-tap](https://github.com/thoughtpunch/homebrew-tap) to `v0.4.0`.
 - **Multi-Arch Docker & Compose (`Dockerfile`, `.dockerignore`, `docker-compose.yml`):**
   - Lean multi-stage `python:3.12-slim` non-root container (`linux/amd64` + `linux/arm64` for Raspberry Pi, Synology/Unraid NAS, and home servers) with persistent `/data` volume and `HEALTHCHECK`.
   - 3-service `docker-compose.yml` running `poller` (`solar-monitor run`), `web` dashboard (`127.0.0.1:8077`), and `mcp` Streamable HTTP (`127.0.0.1:8078/mcp`, ready for Home Assistant's native MCP Client).
@@ -90,3 +99,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Multi-channel alerting (macOS notifications, ntfy.sh, iMessage, WhatsApp) with per-severity escalation cooldowns and grid-tied awareness.
   - Localhost-bound (`127.0.0.1`) threaded Vue 3 + Chart.js dashboard, REST API, and bundled `robots.txt` (`Disallow: /`).
   - Unified `solar-monitor` CLI, custom header banner, `ROADMAP.md`, monthly Dependabot config, and GitHub Actions CI.
+
+[Unreleased]: https://github.com/thoughtpunch/solar-monitor/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/thoughtpunch/solar-monitor/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/thoughtpunch/solar-monitor/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/thoughtpunch/solar-monitor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/thoughtpunch/solar-monitor/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/thoughtpunch/solar-monitor/releases/tag/v0.1.0
