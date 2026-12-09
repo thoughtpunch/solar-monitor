@@ -1,0 +1,49 @@
+name: Hardware Fixture Submission (Beta Tester)
+description: Submit a PII-scrubbed fixture from your inverter to help verify an adapter.
+title: "[Fixture] <adapter>: <inverter model>"
+labels: ["hardware-verification", "adapter"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping verify Solar Monitor on real hardware!
+        Generate a 100% PII-scrubbed snapshot (strips emails, tokens, IPs, GPS coords, and serial IDs) with:
+        ```bash
+        solar-monitor capture-fixture --adapter <name> --include-history --output fixture.json
+        ```
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter
+      options:
+        - enphase
+        - solaredge
+        - tesla
+        - fronius
+        - modbus
+        - homeassistant
+        - mqtt
+        - solark
+        - other
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Inverter / Battery Model & Firmware
+      placeholder: e.g., Enphase IQ8+ / IQ Battery 5P, Local IQ Gateway FW 8.2.x
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Sanitized Fixture JSON
+      description: Paste the contents of fixture.json (review first to confirm zero personal data remains).
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Observed Discrepancies or Notes
+      placeholder: Did SOC, PV watts, load watts, or battery charge/discharge direction match your inverter screen?

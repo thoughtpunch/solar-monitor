@@ -135,3 +135,17 @@ def test_xdg_config_dotenv_loading_for_homebrew_installs(tmp_path: Path, monkeyp
     import os
 
     assert os.getenv("SOLAR_TEST_BREW_VAR") == "from_xdg"
+
+
+def test_official_mcp_registry_manifest_matches_package_version():
+    from solar_monitor import __version__
+
+    repo_root = Path(__file__).resolve().parents[1]
+    manifest = json.loads((repo_root / "server.json").read_text(encoding="utf-8"))
+    assert manifest["name"] == "io.github.thoughtpunch/solar-monitor"
+    assert manifest["version"] == __version__
+    pypi_pkgs = [p for p in manifest["packages"] if p["registryType"] == "pypi"]
+    oci_pkgs = [p for p in manifest["packages"] if p["registryType"] == "oci"]
+    assert len(pypi_pkgs) == 1 and pypi_pkgs[0]["identifier"] == "solar-monitor"
+    assert pypi_pkgs[0]["version"] == __version__
+    assert len(oci_pkgs) == 1 and __version__ in oci_pkgs[0]["identifier"]

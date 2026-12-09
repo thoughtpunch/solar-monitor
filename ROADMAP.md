@@ -4,7 +4,7 @@
 
 ---
 
-## v0.1.0 — Universal Adapter & MCP Foundation (Current Release)
+## v0.1.0 — Universal Adapter & MCP Foundation (Shipped)
 - [x] Normalized telemetry, energy, system, control, and health models (`models.py`)
 - [x] Pluggable `BaseSolarAdapter` interface + Python entry-point plugin discovery
 - [x] Top 5 home solar adapters: **Sol-Ark**, **Enphase**, **SolarEdge**, **Tesla Powerwall**, **Fronius**
@@ -16,34 +16,44 @@
 
 ---
 
-## v0.2.0 — Direct Local Protocols & Intelligent Optimization (Current Release)
-- [x] **SunSpec / Modbus TCP Adapter** — Pure-Python direct local LAN polling (`solark_deye`, `sunspec`, `victron`, `solaredge` register profiles)
-- [x] **Home Assistant Bridge Adapter** — Pull live solar/battery entities & history via Home Assistant local REST API (50+ inverter brands)
+## v0.2.0 — Direct Local Protocols & Intelligent Optimization (Shipped)
+- [x] **SunSpec / Modbus TCP Adapter** — Pure-Python direct local LAN polling (`solark_deye` with F1-F64 fault decoding & temps, `sunspec`, `victron`, `solaredge`)
+- [x] **Home Assistant Bridge Adapter** — Pull live solar/battery entities & history via Home Assistant local REST API
 - [x] **MQTT / SolarAssistant Bridge Adapter** — Pure-Python local MQTT v3.1.1 broker reader for SolarAssistant, Monitor-My-Solar, and Venus OS
+- [x] **Deep Sol-Ark Cloud Enrichment** — Inverter SN auto-discovery, BMS battery temp/voltage, off-grid status, per-MPPT strings, split-phase L1/L2 AC, daily energy breakdown
 - [x] **Zero-Key Solar Irradiance Forecasting** — Open-Meteo hourly GHI + thermal derating PV yield forecasts
-- [x] **Solar Surplus & EV / Appliance Advisor** — `evcc`-inspired EV 240V Amp & appliance run-now advisor
-- [x] **Time-of-Use (TOU) Tariff & Battery Planner** — 24-hour off-peak charging & peak-shaving schedule optimizer
+- [x] **Solar Surplus & EV / Appliance Advisor** (`evcc`-inspired) & **24-Hour TOU Tariff Planner** (`EMHASS`/`Predbat`-inspired)
 - [x] **Automated Fault Diagnostics & Animated SVG Power-Flow Dashboard**
 
 ---
 
-## v0.3.0 — Multi-Site Fleet, Solcast & Extended Alerting
-- [ ] **Multi-site & Fleet Mode** — Monitor multiple inverters/properties in a single daemon, dashboard, and MCP session
-- [ ] **Solcast Rooftop PV API** optional provider alongside Open-Meteo & OpenWeatherMap
-- [ ] **Forecast Backtesting & Accuracy Metrics** — Track predicted vs actual morning SOC error (MAE / RMSE) in SQLite and auto-tune usable solar hours per season
-- [ ] **Webhook, Discord, Slack & Telegram** alert channels alongside ntfy / iMessage / WhatsApp
+## v0.3.x — Community Verification, Hermes Agent & Homebrew (Shipped)
+- [x] **One-Command Sanitized Fixture Capture** (`solar-monitor capture-fixture`) scrubbing all PII, tokens, IPs, GPS coords, and IDs
+- [x] **Transparent Hardware Verification Matrix** & pinned [Beta Testers Issue #5](https://github.com/thoughtpunch/solar-monitor/issues/5)
+- [x] **First-Class Hermes Agent Support** (`solar-monitor mcp-config --client hermes` + bundled `SKILL.md`)
+- [x] **Live Eclipse Mosquitto 2 CI Integration** & **Official Homebrew Formula** (`brew install thoughtpunch/tap/solar-monitor`) + `~/.config/solar-monitor/.env`
 
 ---
 
-## v0.4.0 — Autonomous Home Energy Agents
-- [ ] **Smart Load Shedding Hooks** — Optional integrations with Home Assistant, Shelly, Kasa/Tapo, and EV chargers (OCPP / Tesla Wall Connector) to shift or shed loads automatically on critical forecasts
-- [ ] **MCP Subscriptions & Live Push Alerts** — Stream real-time SOC threshold crossings and outage warnings directly to connected AI agents
-- [ ] **Dashboard v2** — Adapter switcher UI, live what-if scenario slider, and outage timeline explorer
-- [ ] **Docker / Compose & Systemd** official deployment bundles for Raspberry Pi and home servers
+## v0.4.0 — Official Packaging, Multi-Arch Docker & Supply-Chain Security (Current)
+- [x] **Multi-Arch Docker (`linux/amd64` + `linux/arm64`)** on GHCR (`ghcr.io/thoughtpunch/solar-monitor`) + `docker-compose.yml` (Poller + Dashboard + Streamable HTTP MCP)
+- [x] **PyPI Trusted Publishing (OIDC)** & **SLSA Build Provenance Attestations** in `.github/workflows/release.yml`
+- [x] **Official MCP Registry Manifest** (`server.json` for PyPI/`uvx` + OCI)
+- [x] **CI Dependency Security Audit (`pip-audit`)**, wheel metadata check (`twine check`), Docker smoke test, and structured GitHub Issue & PR templates
+
+---
+
+## v0.5.0 — Smart-Home Backplanes & Deep Local Interoperability (Next)
+- [ ] **Home Assistant MQTT Auto-Discovery Publisher** — Publish overnight risk, sunrise SOC, usable surplus W, EV amps, and diagnostics score to MQTT so HA, Node-RED, openHAB, and evcc automate natively
+- [ ] **Home Assistant Native MCP Client Hardening** — Optional LAN Bearer Token auth (`SOLAR_MCP_TOKEN`) + official Home Assistant Add-on repository manifest
+- [ ] **Dynamic SunSpec Modbus Model Walker** — Auto-discover SunSpec Models 101/103/124/160 from base `40000` without static register offsets
+- [ ] **Multi-site & Fleet Mode** + **Solcast Rooftop PV** + **Forecast Backtesting (MAE/RMSE)** + **Discord/Slack/Telegram alerts**
+- [ ] **Matter 1.4 / 1.5 HEMS** evaluation once residential Matter solar inverters ship broadly
 
 ---
 
 ## Want to Shape the Roadmap?
 
-- Request a new inverter/battery adapter via our [New Adapter Issue Template](.github/ISSUE_TEMPLATE/new-adapter.md)
+- Submit a real inverter fixture via our [Hardware Fixture Form](.github/ISSUE_TEMPLATE/hardware-fixture.yml) or [Issue #5](https://github.com/thoughtpunch/solar-monitor/issues/5)
+- Request a new inverter/battery adapter via our [New Adapter Issue Form](.github/ISSUE_TEMPLATE/adapter_request.yml)
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/adapters.md](docs/adapters.md) to build and submit an adapter plugin

@@ -3,11 +3,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/thoughtpunch/solar-monitor/actions/workflows/ci.yml"><img src="https://github.com/thoughtpunch/solar-monitor/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License: MIT" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
-  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
-  <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-9%20Built--In%20(Cloud%20%2B%20Local%20Modbus%2FMQTT%2FHA)-8b5cf6.svg" alt="9 Built-In Solar Adapters" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.1-0ea5e9.svg" alt="Version 0.3.1" /></a>
+  <a href="https://github.com/thoughtpunch/homebrew-tap"><img src="https://img.shields.io/badge/homebrew-thoughtpunch%2Ftap-f59e0b.svg" alt="Homebrew" /></a>
+  <a href="https://github.com/thoughtpunch/solar-monitor/pkgs/container/solar-monitor"><img src="https://img.shields.io/badge/docker-ghcr.io%20(amd64%20%2B%20arm64)-2496ed.svg" alt="Docker Multi-Arch" /></a>
+  <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-8b5cf6.svg" alt="MCP Ready" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.4.0-0ea5e9.svg" alt="Version 0.4.0" /></a>
 </p>
 
 # Solar Monitor
@@ -61,7 +63,27 @@ solar-monitor forecast --overnight --adapter demo
 
 For Homebrew installs, place your adapter credentials in `~/.config/solar-monitor/.env` (loaded automatically from any directory) or export them in your shell.
 
-### Option 2: Install from Source (Python 3.11+)
+### Option 2: Install via PyPI / `uvx` (Zero Clone)
+
+```bash
+pip install solar-monitor
+
+# Or run the MCP server ephemerally with uvx:
+uvx solar-monitor mcp --adapter demo
+```
+
+### Option 3: Docker & Docker Compose (`linux/amd64` + `linux/arm64` for Raspberry Pi / NAS)
+
+```bash
+# Quick zero-config container smoke test
+docker run --rm ghcr.io/thoughtpunch/solar-monitor:latest status --adapter demo
+
+# Full local stack: poller + web dashboard (:8077) + Streamable HTTP MCP (:8078/mcp for Home Assistant)
+cp .env.example .env   # optional — defaults to demo adapter if omitted
+docker compose up -d
+```
+
+### Option 4: Install from Source (Python 3.11+)
 
 ```bash
 git clone https://github.com/thoughtpunch/solar-monitor.git

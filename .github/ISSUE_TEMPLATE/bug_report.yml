@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a bug in an adapter, CLI command, web dashboard, or MCP tool.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Solar Monitor & Python Version
+      placeholder: e.g., solar-monitor 0.4.0, Python 3.12, macOS / Linux / Docker
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter & Connection Mode
+      placeholder: e.g., solark (cloud), modbus (solark_deye), demo
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce & Sanitized Error Output
+      description: Never paste API keys, passwords, or OAuth tokens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior

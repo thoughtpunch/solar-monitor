@@ -86,3 +86,42 @@ jobs:
       - name: Stop Mosquitto container
         if: always()
         run: docker rm -f mosquitto-ci || true
+
+  security-and-docker:
+    name: Security Audit, Package Metadata & Docker Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Audit runtime dependencies & check wheel metadata
+        run: |
+          python -m pip install --upgrade pip build twine pip-audit
+          pip install .
+          pip-audit
+          python -m build
+          twine check dist/*
+
+      - name: Validate server.json MCP Registry manifest
+        run: |
+          python -c "
+          import json, solar_monitor
+          d = json.load(open('server.json'))
+          assert d['version'] == solar_monitor.__version__, f\"{d['version']} != {solar_monitor.__version__}\"
+          assert d['name'] == 'io.github.thoughtpunch/solar-monitor'
+          assert any(p['registryType'] == 'pypi' and p['identifier'] == 'solar-monitor' for p in d['packages'])
+          assert any(p['registryType'] == 'oci' for p in d['packages'])
+          print('server.json validated OK for v' + d['version'])
+          "
+
+      - name: Build Docker image & run live container smoke tests
+        run: |
+          docker build -t solar-monitor:ci .
+          docker run --rm solar-monitor:ci --version
+          docker run --rm -e SOLAR_ADAPTER=demo -e SOLAR_NO_DOTENV=1 solar-monitor:ci status --adapter demo --json
+          docker run --rm --entrypoint solar-monitor-mcp solar-monitor:ci --help

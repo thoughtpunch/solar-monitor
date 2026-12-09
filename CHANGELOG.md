@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- **Multi-Arch Docker & Compose (`Dockerfile`, `.dockerignore`, `docker-compose.yml`):**
+  - Lean multi-stage `python:3.12-slim` non-root container (`linux/amd64` + `linux/arm64` for Raspberry Pi, Synology/Unraid NAS, and home servers) with persistent `/data` volume and `HEALTHCHECK`.
+  - 3-service `docker-compose.yml` running `poller` (`solar-monitor run`), `web` dashboard (`127.0.0.1:8077`), and `mcp` Streamable HTTP (`127.0.0.1:8078/mcp`, ready for Home Assistant's native MCP Client).
+- **Automated Official Release Pipeline (`.github/workflows/release.yml`):**
+  - Builds wheel & sdist, validates with `twine check`, generates **SLSA Build Provenance Attestations** (`actions/attest-build-provenance`), publishes to **PyPI via OIDC Trusted Publishing**, pushes multi-arch signed/SBOM images to **GHCR (`ghcr.io/thoughtpunch/solar-monitor`)**, and attaches release artifacts + `SHA256SUMS.txt` to GitHub Releases.
+- **Official MCP Registry Manifest (`server.json`):**
+  - Conforms to `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json` for `io.github.thoughtpunch/solar-monitor` (PyPI `uvx` + GHCR OCI packages).
+- **CI Security Audit, Docker Smoke Tests & GitHub Templates:**
+  - Added `security-and-docker` CI job running `pip-audit`, `twine check`, `server.json` validation, and live Docker container smoke tests.
+  - Added structured GitHub Issue Forms (`hardware-fixture.yml`, `bug_report.yml`, `adapter_request.yml`, `config.yml`) and `PULL_REQUEST_TEMPLATE.md`.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added

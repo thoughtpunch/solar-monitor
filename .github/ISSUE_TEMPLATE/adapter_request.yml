@@ -1,0 +1,35 @@
+name: New Solar Adapter / Modbus Profile Request
+description: Request support for a new inverter, BMS, or Modbus register map.
+title: "[Adapter] "
+labels: ["enhancement", "adapter"]
+body:
+  - type: input
+    id: brand
+    attributes:
+      label: Inverter / Battery Manufacturer & Model
+      placeholder: e.g., EG4 18kPV, SMA Sunny Boy, Growatt MIN, GoodWe ET
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Preferred Protocol
+      options:
+        - Local Modbus TCP / SunSpec
+        - Local LAN HTTP / REST API
+        - Local MQTT
+        - Vendor Cloud REST API
+        - Home Assistant Bridge
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: API / Modbus Register Documentation Links
+      placeholder: Links to official API docs, Modbus register map PDFs, or existing open-source libraries.
+  - type: checkboxes
+    id: tester
+    attributes:
+      label: Hardware Testing
+      options:
+        - label: I own this hardware and can run read-only tests / capture a sanitized fixture.
