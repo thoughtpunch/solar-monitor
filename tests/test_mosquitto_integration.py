@@ -24,7 +24,7 @@ MOSQUITTO_PORT = int(os.getenv("MOSQUITTO_PORT", "1883"))
 
 def _publish_retained(host: str, port: int, messages: dict[str, str]) -> None:
     """Publish retained MQTT v3.1.1 messages to a real broker using raw TCP sockets."""
-    connect_pkt = SimpleMQTTReader.build_connect_packet("solar-ci-pub")
+    connect_pkt = SimpleMQTTReader(host, port).build_connect_packet()
     with socket.create_connection((host, port), timeout=5.0) as sock:
         sock.settimeout(5.0)
         sock.sendall(connect_pkt)
