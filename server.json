@@ -1,0 +1,52 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.thoughtpunch/solar-monitor",
+  "title": "Solar Monitor MCP Server",
+  "description": "Universal home solar & battery monitoring MCP server (Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, Fronius, SunSpec/Modbus TCP, Home Assistant, MQTT, and Demo simulator) with depletion forecasting, Open-Meteo irradiance, EV surplus advisor, 24h TOU planning, diagnostics, and dry-run-first inverter control.",
+  "version": "0.4.0",
+  "websiteUrl": "https://github.com/thoughtpunch/solar-monitor",
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/thoughtpunch/solar-monitor"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "solar-monitor",
+      "version": "0.4.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "SOLAR_ADAPTER",
+          "description": "Adapter name: solark | enphase | solaredge | tesla | fronius | modbus | homeassistant | mqtt | demo",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SOLAR_ALLOW_CONTROL",
+          "description": "Set to 1 only to explicitly permit non-dry-run live hardware inverter writes",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/thoughtpunch/solar-monitor:0.4.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:8078/mcp"
+      }
+    }
+  ]
+}

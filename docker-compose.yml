@@ -1,0 +1,64 @@
+# Solar Monitor — Full Local Stack (Poller + Web Dashboard + Streamable HTTP MCP)
+#
+# Quick start (zero hardware needed with demo simulator):
+#   docker compose up -d
+#
+# Real hardware:
+#   cp .env.example .env   # fill in SOLAR_ADAPTER + credentials
+#   docker compose up -d
+#
+# Dashboard: http://127.0.0.1:8077
+# MCP HTTP:  http://127.0.0.1:8078/mcp (plugs into Home Assistant native MCP Client)
+
+services:
+  poller:
+    image: ghcr.io/thoughtpunch/solar-monitor:latest
+    build: .
+    container_name: solar-monitor-poller
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SOLAR_DATA_DIR: /data
+      SOLAR_ADAPTER: ${SOLAR_ADAPTER:-demo}
+    volumes:
+      - solar_data:/data
+    command: ["run"]
+
+  web:
+    image: ghcr.io/thoughtpunch/solar-monitor:latest
+    build: .
+    container_name: solar-monitor-web
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SOLAR_DATA_DIR: /data
+      SOLAR_ADAPTER: ${SOLAR_ADAPTER:-demo}
+    volumes:
+      - solar_data:/data
+    ports:
+      - "127.0.0.1:8077:8077"
+    command: ["web", "--host", "0.0.0.0", "--port", "8077"]
+
+  mcp:
+    image: ghcr.io/thoughtpunch/solar-monitor:latest
+    build: .
+    container_name: solar-monitor-mcp
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SOLAR_DATA_DIR: /data
+      SOLAR_ADAPTER: ${SOLAR_ADAPTER:-demo}
+    volumes:
+      - solar_data:/data
+    ports:
+      - "127.0.0.1:8078:8078"
+    command: ["mcp", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8078"]
+
+volumes:
+  solar_data:

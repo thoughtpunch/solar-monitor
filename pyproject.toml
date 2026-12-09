@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "solar-monitor"
-version = "0.3.1"
+version = "0.4.0"
 description = "Universal AI-ready home solar & battery monitoring platform with adapters for Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, and Fronius, plus full MCP server support"
 readme = "README.md"
 license = "MIT"

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Hardware Beta Testers Thread (#5)
+    url: https://github.com/thoughtpunch/solar-monitor/issues/5
+    about: Attach a PII-scrubbed fixture from Enphase, SolarEdge, Tesla, Fronius, Modbus, HA, or MQTT.
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/thoughtpunch/solar-monitor/security/advisories/new
+    about: Report credential leaks or security vulnerabilities privately instead of in a public issue.
