@@ -165,7 +165,7 @@ def test_cli_commands_and_compound_control_validation(capsys):
     # MCP config generation for all clients
     assert cli.main(["mcp-config", "--client", "all", "--adapter", "demo"]) == 0
     cfg_out = json.loads(capsys.readouterr().out)
-    assert set(cfg_out.keys()) == {"claude", "codex", "agy", "cursor"}
+    assert set(cfg_out.keys()) == {"claude", "codex", "agy", "hermes", "cursor"}
     assert "claude mcp add -s user" in cfg_out["claude"]["cli_command"]
     assert "codex mcp add" in cfg_out["codex"]["cli_command"]
     assert "agy mcp add solar-monitor " in cfg_out["agy"]["cli_command"]

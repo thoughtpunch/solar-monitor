@@ -7,32 +7,40 @@
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
   <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-9%20Built--In%20(Cloud%20%2B%20Local%20Modbus%2FMQTT%2FHA)-8b5cf6.svg" alt="9 Built-In Solar Adapters" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-0ea5e9.svg" alt="Version 0.2.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0-0ea5e9.svg" alt="Version 0.3.0" /></a>
 </p>
 
 # Solar Monitor
 
 **Universal, AI-ready home solar & battery intelligence for off-grid and hybrid homes.**
 
-Solar Monitor connects **Claude Code**, **OpenAI Codex**, **Antigravity (AGY)**, **Cursor**, and autonomous agents directly to your home solar & battery hardware via the **Model Context Protocol (MCP)** — with real-time telemetry, weather-aware overnight depletion forecasting, what-if capacity simulations, historical outage postmortems, multi-channel alerts, a localhost-first web dashboard, and safe dry-run-first inverter control.
+Solar Monitor connects **Claude Code**, **OpenAI Codex**, **Antigravity (AGY)**, **Hermes Agent**, **Cursor**, and autonomous agents directly to your home solar & battery hardware via the **Model Context Protocol (MCP)** — with real-time telemetry, weather-aware overnight depletion forecasting, what-if capacity simulations, historical outage postmortems, multi-channel alerts, a localhost-first web dashboard, and safe dry-run-first inverter control.
 
-Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the entire platform around a clean **pluggable adapter architecture** covering the **top 5 home solar ecosystems** plus a zero-config physics-based **Demo simulator**.
+Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the entire platform around a clean **pluggable adapter architecture** covering **9 built-in cloud & local-protocol adapters** plus a zero-config physics-based **Demo simulator**.
 
 ---
 
-## Supported Home Solar Systems (Top 5 + Simulator)
+## Supported Home Solar Systems & Hardware Verification Matrix
 
-| Adapter | Systems & Inverters | Connection | Backfill | Remote Control *(opt-in)* | Aliases |
-|---------|---------------------|------------|----------|---------------------------|---------|
-| **`solark`** | **Sol-Ark** Hybrid Inverters | Cloud (MySolArk OAuth2) | 5-min intervals | TOU reserve & mode | `sol-ark`, `mysolark` |
-| **`enphase`** | **Enphase** IQ Microinverters & IQ Battery | Local IQ Gateway (LAN) + Enlighten v4 | Cloud telemetry | Read-only | `envoy`, `enlighten` |
-| **`solaredge`** | **SolarEdge** Home Hub, HD-Wave, Energy Bank | Cloud Monitoring API | 15-min intervals | Read-only | `solar-edge` |
-| **`tesla`** | **Tesla** Powerwall & Tesla Solar | Fleet Cloud API + Local Gateway | Calendar history | Backup reserve & mode | `powerwall`, `tesla-powerwall` |
-| **`fronius`** | **Fronius** GEN24 Plus, Symo, Primo + BYD | Local Solar API v1 (LAN) + Solar.web | Local archive | Read-only | `gen24`, `solarweb` |
-| **`modbus`** | **SunSpec / Modbus TCP** (Sol-Ark/Deye, SolarEdge, Victron, SMA) | Direct local TCP port 502/1502 (zero cloud) | — | Read-only | `sunspec`, `modbus-tcp`, `deye-modbus` |
-| **`homeassistant`** | **Home Assistant** Energy Bridge (50+ inverter brands) | Local REST API | Period history | Read-only | `ha`, `hass` |
-| **`mqtt`** | **SolarAssistant / Monitor-My-Solar / Venus OS** | Direct local MQTT v3.1.1 broker (zero cloud) | — | Read-only | `solar-assistant`, `venus-mqtt` |
-| **`demo`** | **Built-in Virtual Solar Simulator** | Local simulated (zero credentials) | 5-min synthesis | Backup reserve & mode | `mock`, `simulator`, `sim` |
+| Adapter | Systems & Inverters | Connection | Backfill | Remote Control *(opt-in)* | Hardware Verification |
+|---------|---------------------|------------|----------|---------------------------|-----------------------|
+| **`solark`** | **Sol-Ark** Hybrid Inverters | Cloud (MySolArk OAuth2) | 5-min intervals | TOU reserve & mode | ✅ **Live Hardware Verified** *(off-grid Sol-Ark 9kW)* |
+| **`demo`** | **Built-in Virtual Solar Simulator** | Local simulated (zero creds) | 5-min synthesis | Backup reserve & mode | ✅ **Verified** *(automated CI)* |
+| **`mqtt`** | **SolarAssistant / Monitor-My-Solar / Venus OS** | Direct local MQTT v3.1.1 (zero cloud) | — | Read-only | 🧪 **Live Mosquitto CI + Loopback Verified** · *Beta testers wanted* |
+| **`modbus`** | **SunSpec / Modbus TCP** (Sol-Ark/Deye, SolarEdge, Victron, SMA) | Direct local TCP port 502/1502 (zero cloud) | — | Read-only | 🧪 **Wire-Protocol Loopback Verified** · *Beta testers wanted* |
+| **`enphase`** | **Enphase** IQ Microinverters & IQ Battery | Local IQ Gateway (LAN) + Enlighten v4 | Cloud telemetry | Read-only | ⏳ **Spec / Mock Verified** · *Beta testers wanted* |
+| **`solaredge`** | **SolarEdge** Home Hub, HD-Wave, Energy Bank | Cloud Monitoring API | 15-min intervals | Read-only | ⏳ **Spec / Mock Verified** · *Beta testers wanted* |
+| **`tesla`** | **Tesla** Powerwall & Tesla Solar | Fleet Cloud API + Local Gateway | Calendar history | Backup reserve & mode | ⏳ **Spec / Mock Verified** · *Beta testers wanted* |
+| **`fronius`** | **Fronius** GEN24 Plus, Symo, Primo + BYD | Local Solar API v1 (LAN) + Solar.web | Local archive | Read-only | ⏳ **Spec / Mock Verified** · *Beta testers wanted* |
+| **`homeassistant`** | **Home Assistant** Energy Bridge (50+ brands) | Local REST API | Period history | Read-only | ⏳ **Spec / Mock Verified** · *Beta testers wanted* |
+
+> **Own an Enphase, SolarEdge, Tesla Powerwall, Fronius, Modbus TCP, Home Assistant, or SolarAssistant MQTT system? Help us turn ⏳ into ✅!**
+>
+> Run one command to capture a **100% PII-scrubbed fixture** (automatically strips emails, tokens, IPs, GPS coordinates, and serial numbers) and attach it to our [Hardware Beta Testers Issue (#5)](https://github.com/thoughtpunch/solar-monitor/issues/5):
+> ```bash
+> solar-monitor capture-fixture --adapter enphase --include-history --output fixture.json
+> ```
+> We'll turn your anonymized fixture into a permanent regression test and credit you in `CHANGELOG.md`!
 
 Third-party adapters are auto-discovered via Python entry points (`solar_monitor.adapters`). See [docs/adapters.md](docs/adapters.md) to configure any system or write your own adapter in ~80 lines.
 
@@ -66,16 +74,18 @@ solar-monitor health
 
 ---
 
-## AI & MCP Integration (Claude Code, OpenAI Codex, Antigravity)
+## AI & MCP Integration (Claude Code, OpenAI Codex, Antigravity, Hermes Agent)
 
 Solar Monitor ships a full-featured **Model Context Protocol (MCP)** server (`solar-monitor-mcp`) supporting both **stdio** and **Streamable HTTP** transports, with proper MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`) and two-layer control protection (`dry_run=True` default + `SOLAR_ALLOW_CONTROL=1` host opt-in).
 
 ### 1. Register with Your AI Agent
 
-Generate copy-pasteable configs for every client with one command:
+Generate copy-pasteable configs for every client (including **Hermes Agent** `~/.hermes/config.yaml`) with one command:
 
 ```bash
 solar-monitor mcp-config --client all
+# Or specifically for Hermes Agent (Nous Research):
+solar-monitor mcp-config --client hermes
 ```
 
 Or register directly via CLI:
@@ -92,6 +102,20 @@ agy mcp add solar-monitor /path/to/venv/bin/solar-monitor-mcp
 
 # Remote / Streamable HTTP transport (loopback default)
 solar-monitor-mcp --transport streamable-http --host 127.0.0.1 --port 8078
+```
+
+For **Hermes Agent** (`~/.hermes/config.yaml`), connect both the MCP server and the bundled `solar-monitor` skill directory:
+
+```yaml
+mcp_servers:
+  solar-monitor:
+    command: "/path/to/solar-monitor/venv/bin/solar-monitor-mcp"
+    args: []
+    trust: "full"
+
+skills:
+  external_dirs:
+    - "/path/to/solar-monitor/.agents/skills"
 ```
 
 ### 2. What AI Agents Can Do (20 MCP Tools · 6 Resources · 6 Prompts)

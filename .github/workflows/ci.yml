@@ -50,3 +50,39 @@ jobs:
           SOLAR_ADAPTER=demo SOLAR_NO_DOTENV=1 /tmp/wheel-test/bin/solar-monitor status --adapter demo --json
           SOLAR_ADAPTER=demo SOLAR_NO_DOTENV=1 /tmp/wheel-test/bin/solar-monitor forecast --overnight --adapter demo --json
           /tmp/wheel-test/bin/python -c "from solar_monitor.web import _read_static_asset; assert _read_static_asset('index.html'); assert _read_static_asset('robots.txt')"
+
+  mqtt-broker-integration:
+    name: Real Mosquitto MQTT Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install package
+        run: pip install -e ".[dev]"
+
+      - name: Start real Eclipse Mosquitto 2 broker
+        run: |
+          printf "listener 1883 0.0.0.0\nallow_anonymous true\n" > /tmp/mosquitto.conf
+          docker run -d --name mosquitto-ci -p 1883:1883 \
+            -v /tmp/mosquitto.conf:/mosquitto/config/mosquitto.conf \
+            eclipse-mosquitto:2
+          for i in $(seq 1 20); do
+            python -c "import socket; s=socket.create_connection(('127.0.0.1', 1883), 1); s.close()" && break
+            sleep 0.5
+          done
+
+      - name: Run live MQTT adapter integration test against real Mosquitto
+        env:
+          MOSQUITTO_HOST: 127.0.0.1
+          MOSQUITTO_PORT: "1883"
+        run: pytest tests/test_mosquitto_integration.py -v
+
+      - name: Stop Mosquitto container
+        if: always()
+        run: docker rm -f mosquitto-ci || true

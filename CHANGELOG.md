@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- **Sanitized Hardware Fixture Capture (`src/solar_monitor/fixtures.py`, `solar-monitor capture-fixture`):**
+  - Captures a compact live hardware snapshot (`health`, `system_info`, `power_flow` + `raw`, `energy_stats`, and optional `--include-history` 12-point sample) with automatic recursive scrubbing of emails, phones, addresses, GPS coordinates, IP addresses, bearer/JWT tokens, secrets, and inverter/plant serial numbers so beta testers can safely share real inverter payloads on GitHub Issues.
+- **First-Class Hermes Agent Support:**
+  - Added `--client hermes` to `solar-monitor mcp-config` (and included `hermes` in `--client all`), generating ready-to-paste `~/.hermes/config.yaml` blocks wiring both `mcp_servers.solar-monitor` and `skills.external_dirs`.
+  - Documented Hermes Agent integration in `README.md` and `docs/mcp.md`.
+- **Transparent Hardware Verification Matrix & Real Mosquitto CI Integration:**
+  - Added explicit `✅ Live Hardware Verified` vs `🧪 Protocol Verified` vs `⏳ Spec / Mock Verified (Beta Testers Wanted)` status badges in `README.md` and `docs/adapters.md`.
+  - Added a live `eclipse-mosquitto:2` service-container integration test job in `.github/workflows/ci.yml` (`tests/test_mosquitto_integration.py`) verifying real MQTT v3.1.1 publish/subscribe round-trips on every push and PR.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
