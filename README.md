@@ -36,7 +36,7 @@ Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the
 
 > **Own an Enphase, SolarEdge, Tesla Powerwall, Fronius, Modbus TCP, Home Assistant, or SolarAssistant MQTT system? Help us turn ⏳ into ✅!**
 >
-> Run one command to capture a **100% PII-scrubbed fixture** (automatically strips emails, tokens, IPs, GPS coordinates, and serial numbers) and attach it to our [Hardware Beta Testers Issue](https://github.com/thoughtpunch/solar-monitor/issues):
+> Run one command to capture a **100% PII-scrubbed fixture** (automatically strips emails, tokens, IPs, GPS coordinates, and serial numbers) and attach it to our [Hardware Beta Testers Issue (#5)](https://github.com/thoughtpunch/solar-monitor/issues/5):
 > ```bash
 > solar-monitor capture-fixture --adapter enphase --include-history --output fixture.json
 > ```
