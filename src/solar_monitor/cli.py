@@ -26,6 +26,7 @@ from solar_monitor.database import (
     init_db,
 )
 from solar_monitor.diagnostics import diagnose_system
+from solar_monitor.fixtures import capture_sanitized_fixture
 from solar_monitor.forecast import forecast_battery, forecast_overnight
 from solar_monitor.irradiance import get_irradiance_forecast
 from solar_monitor.models import InverterMode
@@ -83,6 +84,27 @@ def generate_mcp_config(
             ]
         )
 
+    skills_dir = str(Path(__file__).resolve().parents[2] / ".agents" / "skills")
+    hermes_yaml_lines = [
+        "mcp_servers:",
+        "  solar-monitor:",
+        f"    command: {json.dumps(command)}",
+        f"    args: {json.dumps(args)}",
+    ]
+    if env:
+        hermes_yaml_lines.append("    env:")
+        for k, v in env.items():
+            hermes_yaml_lines.append(f"      {k}: {json.dumps(v)}")
+    hermes_yaml_lines.extend(
+        [
+            '    trust: "full"',
+            "",
+            "skills:",
+            "  external_dirs:",
+            f"    - {json.dumps(skills_dir)}",
+        ]
+    )
+
     configs: dict[str, Any] = {
         "claude": {
             "file": ".mcp.json",
@@ -98,6 +120,10 @@ def generate_mcp_config(
             "file": "~/.gemini/config/mcp_config.json",
             "cli_command": f"agy mcp add solar-monitor {quoted_cmd}",
             "config": {"mcpServers": {"solar-monitor": stdio_entry}},
+        },
+        "hermes": {
+            "file": "~/.hermes/config.yaml",
+            "yaml": "\n".join(hermes_yaml_lines) + "\n",
         },
         "cursor": {
             "file": ".cursor/mcp.json",
@@ -337,6 +363,21 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_capture_fixture(args: argparse.Namespace) -> int:
+    fixture = capture_sanitized_fixture(
+        adapter_name=args.adapter,
+        include_history=args.include_history,
+    )
+    rendered = json.dumps(fixture, indent=2, default=str)
+    if args.output:
+        out_path = Path(args.output)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+        print(f"Wrote sanitized fixture ({len(rendered)} bytes) to {out_path}")
+    else:
+        print(rendered)
+    return 0
+
+
 def cmd_control(args: argparse.Namespace) -> int:
     # Validate all arguments BEFORE authenticating or applying any write
     if args.reserve is None and args.mode is None:
@@ -409,11 +450,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_mcp.add_argument("--port", type=int, default=8078)
 
     p_cfg = sub.add_parser(
-        "mcp-config", help="Print MCP config snippets for Claude, Codex, AGY, Cursor"
+        "mcp-config", help="Print MCP config snippets for Claude, Codex, AGY, Hermes, Cursor"
     )
     p_cfg.add_argument(
         "--client",
-        choices=("claude", "codex", "agy", "cursor", "all"),
+        choices=("claude", "codex", "agy", "hermes", "cursor", "all"),
         default="all",
     )
     p_cfg.add_argument("--adapter", default=None)
@@ -464,6 +505,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Execute live write (requires SOLAR_ALLOW_CONTROL=1 on hardware adapters)",
     )
+
+    p_fix = sub.add_parser(
+        "capture-fixture",
+        help="Capture a PII-scrubbed hardware fixture JSON for community adapter testing",
+    )
+    p_fix.add_argument("--adapter", default=None)
+    p_fix.add_argument(
+        "--include-history",
+        action="store_true",
+        help="Also include a compact sample (up to 12 points) of today's historical intervals",
+    )
+    p_fix.add_argument("--output", "-o", default=None, help="Optional output JSON file path")
 
     return parser
 
@@ -540,6 +593,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_diagnose(args)
         if args.command == "control":
             return cmd_control(args)
+        if args.command == "capture-fixture":
+            return cmd_capture_fixture(args)
 
         parser.print_help()
         return 0

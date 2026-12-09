@@ -12,6 +12,16 @@ SOLAR_ADAPTER=solark     # solark | enphase | solaredge | tesla | fronius | modb
 
 If `SOLAR_ADAPTER` is omitted, Solar Monitor inspects your environment variables in order (`SOLARK_*`, `ENPHASE_*`, `SOLAREDGE_*`, `TESLA_*`, `FRONIUS_*`, `MODBUS_*`, `HA_*`, `MQTT_*`) and falls back to `demo` when no hardware credentials are present.
 
+## Verification Status & Community Hardware Fixtures
+
+| Adapter | Status | How to Help Verify |
+|---------|--------|--------------------|
+| `solark` | ✅ Live Hardware Verified | Verified on a live off-grid Sol-Ark 9kW Hybrid plant |
+| `demo` | ✅ Verified | Automated CI physics & stateful control suite |
+| `mqtt` | 🧪 Real Mosquitto CI + Loopback Verified | Run `solar-monitor capture-fixture --adapter mqtt` against SolarAssistant / Venus OS |
+| `modbus` | 🧪 Wire-Protocol Loopback Verified | Run `solar-monitor capture-fixture --adapter modbus` against your local gateway |
+| `enphase`, `solaredge`, `tesla`, `fronius`, `homeassistant` | ⏳ Spec / Mock Verified | Beta testers wanted! Run `solar-monitor capture-fixture --adapter <name> --include-history` (strips all PII/tokens/IPs/SNs automatically) and attach to GitHub Issues |
+
 ---
 
 ## 1. Sol-Ark (`solark`) — *also Deye & Sunsynk*

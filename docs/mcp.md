@@ -62,6 +62,21 @@ agy mcp list
 }
 ```
 
+### Hermes Agent (Nous Research)
+Generate exact YAML with `solar-monitor mcp-config --client hermes`, or add directly to `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  solar-monitor:
+    command: "/path/to/solar-monitor/venv/bin/solar-monitor-mcp"
+    args: []
+    trust: "full" # or "untrusted" to prompt before every tool call
+
+skills:
+  external_dirs:
+    - "/path/to/solar-monitor/.agents/skills"
+```
+
 ---
 
 ## MCP Tools (20)
