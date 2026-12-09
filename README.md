@@ -335,3 +335,5 @@ ruff check src tests
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+<!-- mcp-name: io.github.thoughtpunch/solar-monitor -->

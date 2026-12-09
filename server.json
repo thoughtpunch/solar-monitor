@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.thoughtpunch/solar-monitor",
   "title": "Solar Monitor MCP Server",
-  "description": "Universal home solar & battery monitoring MCP server (Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, Fronius, SunSpec/Modbus TCP, Home Assistant, MQTT, and Demo simulator) with depletion forecasting, Open-Meteo irradiance, EV surplus advisor, 24h TOU planning, diagnostics, and dry-run-first inverter control.",
-  "version": "0.4.0",
+  "description": "Universal home solar & battery monitoring MCP server for Sol-Ark, Enphase, Tesla, Fronius & more.",
+  "version": "0.4.1",
   "websiteUrl": "https://github.com/thoughtpunch/solar-monitor",
   "repository": {
     "source": "github",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "solar-monitor",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -42,7 +42,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/thoughtpunch/solar-monitor:0.4.0",
+      "identifier": "ghcr.io/thoughtpunch/solar-monitor:0.4.1",
       "transport": {
         "type": "streamable-http",
         "url": "http://127.0.0.1:8078/mcp"

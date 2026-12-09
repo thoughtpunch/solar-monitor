@@ -22,7 +22,8 @@ LABEL org.opencontainers.image.title="Solar Monitor" \
       org.opencontainers.image.description="Universal AI-ready home solar & battery monitoring platform and MCP server" \
       org.opencontainers.image.url="https://github.com/thoughtpunch/solar-monitor" \
       org.opencontainers.image.source="https://github.com/thoughtpunch/solar-monitor" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.thoughtpunch/solar-monitor"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

@@ -7,10 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
+### Added
+- **Official MCP Registry & Glama Directory Ownership Metadata (`glama.json`, `server.json`, `README.md`, `Dockerfile`):**
+  - Added `glama.json` maintainer manifest (`thoughtpunch`) for Glama MCP directory verification.
+  - Added `<!-- mcp-name: io.github.thoughtpunch/solar-monitor -->` to `README.md` (PyPI ownership verification) and `io.modelcontextprotocol.server.name="io.github.thoughtpunch/solar-monitor"` OCI label to `Dockerfile` (GHCR ownership verification).
+- **Automated Homebrew Tap PR Job (`PR #10`):** Added `update-homebrew-tap` job in `.github/workflows/release.yml` verifying PyPI sdist SHA-256 continuity before opening tap PRs in `thoughtpunch/homebrew-tap`.
+
 ### Fixed
+- **Official MCP Registry Manifest (`server.json`):** Shortened `description` to `<= 100` characters to satisfy Official MCP Registry schema validation (`mcp-publisher validate server.json`).
 - **Release Workflow (`PR #8`):** Passed explicit `--repo "${{ github.repository }}"` to `gh release view/upload/create` in `.github/workflows/release.yml` so future tag releases attach wheel, sdist, and `SHA256SUMS.txt` cleanly without requiring a checkout step.
 
 ### Changed
+- **Hero Header (`PR #11`):** Replaced README header (`docs/assets/header.png`) with the 2027 Swiss Solarpunk AI/MCP schematic matching the `thoughtpunch` MCP family.
 - **CI Dependencies (`PR #1`, `PR #2`):** Bumped `actions/checkout` to `v7` and `actions/setup-python` to `v7` across `.github/workflows/ci.yml`.
 - **README Badges:** Added live PyPI version badge linking to [pypi.org/project/solar-monitor](https://pypi.org/project/solar-monitor/).
 
@@ -100,7 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Localhost-bound (`127.0.0.1`) threaded Vue 3 + Chart.js dashboard, REST API, and bundled `robots.txt` (`Disallow: /`).
   - Unified `solar-monitor` CLI, custom header banner, `ROADMAP.md`, monthly Dependabot config, and GitHub Actions CI.
 
-[Unreleased]: https://github.com/thoughtpunch/solar-monitor/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/thoughtpunch/solar-monitor/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/thoughtpunch/solar-monitor/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/thoughtpunch/solar-monitor/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/thoughtpunch/solar-monitor/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/thoughtpunch/solar-monitor/compare/v0.2.0...v0.3.0
