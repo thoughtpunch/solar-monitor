@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "solar-monitor"
-version = "0.3.0"
+version = "0.3.1"
 description = "Universal AI-ready home solar & battery monitoring platform with adapters for Sol-Ark, Enphase, SolarEdge, Tesla Powerwall, and Fronius, plus full MCP server support"
 readme = "README.md"
 license = "MIT"
@@ -67,7 +67,7 @@ solar-monitor-mcp = "solar_monitor.mcp_server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"solar_monitor.static" = ["index.html", "robots.txt"]
+"solar_monitor.static" = ["index.html", "robots.txt", "skills/solar-monitor/SKILL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -84,7 +84,9 @@ def generate_mcp_config(
             ]
         )
 
-    skills_dir = str(Path(__file__).resolve().parents[2] / ".agents" / "skills")
+    repo_skills = Path(__file__).resolve().parents[2] / ".agents" / "skills"
+    pkg_skills = Path(__file__).resolve().parent / "static" / "skills"
+    skills_dir = str(repo_skills if repo_skills.is_dir() else pkg_skills)
     hermes_yaml_lines = [
         "mcp_servers:",
         "  solar-monitor:",

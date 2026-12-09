@@ -116,3 +116,22 @@ def test_hermes_mcp_config_generation(capsys):
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["hermes"]["file"] == "~/.hermes/config.yaml"
+
+
+def test_xdg_config_dotenv_loading_for_homebrew_installs(tmp_path: Path, monkeypatch):
+    from solar_monitor import load_env
+
+    xdg_cfg = tmp_path / "xdg_config"
+    env_file = xdg_cfg / "solar-monitor" / ".env"
+    env_file.parent.mkdir(parents=True)
+    env_file.write_text("SOLAR_TEST_BREW_VAR=from_xdg\n", encoding="utf-8")
+
+    monkeypatch.delenv("SOLAR_NO_DOTENV", raising=False)
+    monkeypatch.delenv("SOLAR_TEST_BREW_VAR", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_cfg))
+    monkeypatch.chdir(tmp_path)
+
+    load_env()
+    import os
+
+    assert os.getenv("SOLAR_TEST_BREW_VAR") == "from_xdg"

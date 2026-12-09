@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
+### Added
+- **Homebrew Distribution (`brew install thoughtpunch/tap/solar-monitor`):**
+  - Published official formula in [thoughtpunch/homebrew-tap](https://github.com/thoughtpunch/homebrew-tap) installing both `solar-monitor` and `solar-monitor-mcp`.
+  - Added XDG config fallback (`~/.config/solar-monitor/.env`) in `load_env()` so Homebrew and globally installed binaries load adapter credentials from any working directory.
+  - Bundled `SKILL.md` in package data (`solar_monitor/static/skills/solar-monitor/SKILL.md`) so `solar-monitor mcp-config --client hermes` resolves to an existing skills directory under Homebrew installs.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
