@@ -60,7 +60,7 @@ def test_database_timestamp_window_accuracy_and_legacy_migration(tmp_path: Path,
     assert database.get_average_load(6) > 0
     assert len(database.get_average_usage_by_hour(7)) >= 1
     assert database.get_peak_usage(7)["peak_load_w"] >= 520
-    assert database.get_daily_summary()["readings_count"] >= 1
+    assert database.get_daily_summary(ts_recent[:10])["readings_count"] >= 1
     assert len(database.get_daily_summaries(7)) >= 1
     assert len(database.get_weather_history(7)) == 1
     assert len(database.get_recent_alerts(10)) == 1

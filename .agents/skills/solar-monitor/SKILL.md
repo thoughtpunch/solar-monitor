@@ -16,11 +16,11 @@ capacity expansion modeling, or inverter backup reserve / operating mode control
 
 ## Available MCP Tools (`solar-monitor`)
 
-- **Discovery & Health**: `solar_list_adapters`, `solar_get_system_info`, `solar_health_check`
-- **Live Telemetry**: `solar_get_status`, `solar_get_weather`, `solar_get_alerts`
-- **Forecasting & Simulation**: `solar_forecast_depletion`, `solar_forecast_overnight`, `solar_simulate_scenario`
+- **Discovery, Health & Diagnostics**: `solar_list_adapters`, `solar_get_system_info`, `solar_health_check`, `solar_diagnose_system`
+- **Live Telemetry & Irradiance**: `solar_get_status`, `solar_get_weather`, `solar_get_alerts`, `solar_get_irradiance_forecast`
+- **Forecast, Surplus & TOU Planning**: `solar_forecast_depletion`, `solar_forecast_overnight`, `solar_simulate_scenario`, `solar_surplus_advisor`, `solar_plan_tou`
 - **Historical Analytics**: `solar_get_readings`, `solar_get_hourly_profile`, `solar_get_daily_summary`, `solar_analyze_outages`, `solar_backfill_history`
-- **Safe Inverter Control**: `solar_set_backup_reserve`, `solar_set_operation_mode` (ALWAYS defaults to `dry_run=True`)
+- **Safe Inverter Control**: `solar_set_backup_reserve`, `solar_set_operation_mode` (ALWAYS defaults to `dry_run=True`; live hardware requires `SOLAR_ALLOW_CONTROL=1`)
 
 ## Standard Workflows
 

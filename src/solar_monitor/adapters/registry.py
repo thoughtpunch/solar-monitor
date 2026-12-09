@@ -11,13 +11,28 @@ from solar_monitor.adapters.base import BaseSolarAdapter, SolarAdapterError
 from solar_monitor.adapters.demo import DemoSolarAdapter
 from solar_monitor.adapters.enphase import EnphaseAdapter
 from solar_monitor.adapters.fronius import FroniusAdapter
+from solar_monitor.adapters.homeassistant import HomeAssistantAdapter
+from solar_monitor.adapters.modbus import ModbusSolarAdapter
+from solar_monitor.adapters.mqtt import MqttSolarAdapter
 from solar_monitor.adapters.solaredge import SolarEdgeAdapter
 from solar_monitor.adapters.solark import SolArkAdapter
 from solar_monitor.adapters.tesla import TeslaAdapter
 
 logger = logging.getLogger(__name__)
 
-_BUILTIN_NAMES = frozenset({"solark", "enphase", "solaredge", "tesla", "fronius", "demo"})
+_BUILTIN_NAMES = frozenset(
+    {
+        "solark",
+        "enphase",
+        "solaredge",
+        "tesla",
+        "fronius",
+        "modbus",
+        "homeassistant",
+        "mqtt",
+        "demo",
+    }
+)
 
 _ADAPTERS: dict[str, type[BaseSolarAdapter]] = {
     "solark": SolArkAdapter,
@@ -25,6 +40,9 @@ _ADAPTERS: dict[str, type[BaseSolarAdapter]] = {
     "solaredge": SolarEdgeAdapter,
     "tesla": TeslaAdapter,
     "fronius": FroniusAdapter,
+    "modbus": ModbusSolarAdapter,
+    "homeassistant": HomeAssistantAdapter,
+    "mqtt": MqttSolarAdapter,
     "demo": DemoSolarAdapter,
 }
 
@@ -38,6 +56,15 @@ _ALIASES: dict[str, str] = {
     "tesla-powerwall": "tesla",
     "solarweb": "fronius",
     "gen24": "fronius",
+    "sunspec": "modbus",
+    "modbus-tcp": "modbus",
+    "deye-modbus": "modbus",
+    "solark-modbus": "modbus",
+    "ha": "homeassistant",
+    "hass": "homeassistant",
+    "solar-assistant": "mqtt",
+    "solar_assistant": "mqtt",
+    "venus-mqtt": "mqtt",
     "mock": "demo",
     "simulator": "demo",
     "sim": "demo",
@@ -112,7 +139,17 @@ def resolve_adapter_name(name: str) -> str:
 def list_adapters() -> list[dict[str, Any]]:
     """Return descriptive metadata for all registered solar adapters."""
     _load_entrypoint_plugins()
-    preferred = ["solark", "enphase", "solaredge", "tesla", "fronius", "demo"]
+    preferred = [
+        "solark",
+        "enphase",
+        "solaredge",
+        "tesla",
+        "fronius",
+        "modbus",
+        "homeassistant",
+        "mqtt",
+        "demo",
+    ]
     ordered_keys = [k for k in preferred if k in _ADAPTERS] + sorted(
         k for k in _ADAPTERS if k not in preferred
     )
@@ -152,6 +189,12 @@ def detect_adapter_name() -> str:
         and os.getenv("FRONIUS_PV_SYSTEM_ID")
     ):
         return "fronius"
+    if os.getenv("MODBUS_HOST"):
+        return "modbus"
+    if os.getenv("HA_URL") and os.getenv("HA_TOKEN"):
+        return "homeassistant"
+    if os.getenv("MQTT_HOST"):
+        return "mqtt"
 
     return "demo"
 

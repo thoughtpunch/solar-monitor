@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from solar_monitor import get_data_dir, load_env
-from solar_monitor.adapters import detect_adapter_name, list_adapters
+from solar_monitor.adapters import detect_adapter_name, get_adapter, list_adapters
+from solar_monitor.advisor import advise_solar_surplus
 from solar_monitor.analyze import get_analysis_report
 from solar_monitor.database import (
     get_average_usage_by_hour,
@@ -24,6 +25,10 @@ from solar_monitor.database import (
     get_weather_history,
     init_db,
 )
+from solar_monitor.diagnostics import diagnose_system
+from solar_monitor.irradiance import get_irradiance_forecast
+from solar_monitor.models import PowerFlow
+from solar_monitor.tou import plan_tou_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +131,46 @@ class SolarAPIHandler(BaseHTTPRequestHandler):
             self.serve_json(get_recent_alerts(25))
         elif path == "/api/outages":
             self.serve_json(get_analysis_report())
+        elif path == "/api/irradiance":
+            self.serve_json(get_irradiance_forecast(hours=24).to_dict())
+        elif path == "/api/surplus":
+            cur = self._get_current()
+            self.serve_json(
+                advise_solar_surplus(
+                    soc=float(cur.get("soc") or 0.0),
+                    pv_power_w=float(cur.get("pv_power") or 0.0),
+                    load_power_w=float(cur.get("load_power") or 0.0),
+                    irradiance=get_irradiance_forecast(hours=24),
+                )
+            )
+        elif path == "/api/tou":
+            cur = self._get_current()
+            self.serve_json(
+                plan_tou_schedule(
+                    current_soc=float(cur.get("soc") or 50.0),
+                    irradiance=get_irradiance_forecast(hours=24),
+                )
+            )
+        elif path == "/api/diagnostics":
+            cur = self._get_current()
+            adapter = get_adapter()
+            info = adapter.get_system_info()
+            flow = PowerFlow(
+                soc=float(cur.get("soc") or 0.0),
+                pv_power=float(cur.get("pv_power") or 0.0),
+                load_power=float(cur.get("load_power") or 0.0),
+                battery_power=float(cur.get("battery_power") or 0.0),
+                grid_power=float(cur.get("grid_power") or 0.0),
+                is_charging=bool(cur.get("is_charging", False)),
+                timestamp=str(cur.get("updated") or ""),
+                adapter=info.adapter,
+                site_id=info.site_id,
+            )
+            self.serve_json(
+                diagnose_system(
+                    flow=flow, info=info, irradiance=get_irradiance_forecast(hours=12)
+                )
+            )
         else:
             self.send_error(404)
 

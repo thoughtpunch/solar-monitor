@@ -16,18 +16,20 @@
 
 ---
 
-## v0.2.0 — Expanded Hardware Ecosystems & Local Protocols
-- [ ] **SunSpec / Modbus TCP Adapter** — Direct zero-cloud local LAN polling for Sol-Ark, SolarEdge, Fronius, SMA, and generic SunSpec-compliant inverters
-- [ ] **Victron VRM & Venus OS (MQTT / Modbus)** adapter for marine, RV, and off-grid installations
-- [ ] **EG4 / Luxpower**, **Growatt**, **SMA Sunny Portal**, and **GoodWe** adapters
-- [ ] **Home Assistant Bridge Adapter** — Pull live solar/battery entities directly from an existing Home Assistant instance
-- [ ] **Multi-site & Fleet Mode** — Monitor multiple inverters/properties in a single daemon, dashboard, and MCP session
+## v0.2.0 — Direct Local Protocols & Intelligent Optimization (Current Release)
+- [x] **SunSpec / Modbus TCP Adapter** — Pure-Python direct local LAN polling (`solark_deye`, `sunspec`, `victron`, `solaredge` register profiles)
+- [x] **Home Assistant Bridge Adapter** — Pull live solar/battery entities & history via Home Assistant local REST API (50+ inverter brands)
+- [x] **MQTT / SolarAssistant Bridge Adapter** — Pure-Python local MQTT v3.1.1 broker reader for SolarAssistant, Monitor-My-Solar, and Venus OS
+- [x] **Zero-Key Solar Irradiance Forecasting** — Open-Meteo hourly GHI + thermal derating PV yield forecasts
+- [x] **Solar Surplus & EV / Appliance Advisor** — `evcc`-inspired EV 240V Amp & appliance run-now advisor
+- [x] **Time-of-Use (TOU) Tariff & Battery Planner** — 24-hour off-peak charging & peak-shaving schedule optimizer
+- [x] **Automated Fault Diagnostics & Animated SVG Power-Flow Dashboard**
 
 ---
 
-## v0.3.0 — Intelligent Automation & Forecast Accuracy
-- [ ] **Solar Irradiance Forecasting** — Integrate Solcast / Open-Meteo GHI & POA irradiance alongside OpenWeatherMap cloud cover
-- [ ] **Time-of-Use (TOU) Tariff Optimization** — Utility rate schedule engine for peak shaving, arbitrage, and automated backup reserve recommendations
+## v0.3.0 — Multi-Site Fleet, Solcast & Extended Alerting
+- [ ] **Multi-site & Fleet Mode** — Monitor multiple inverters/properties in a single daemon, dashboard, and MCP session
+- [ ] **Solcast Rooftop PV API** optional provider alongside Open-Meteo & OpenWeatherMap
 - [ ] **Forecast Backtesting & Accuracy Metrics** — Track predicted vs actual morning SOC error (MAE / RMSE) in SQLite and auto-tune usable solar hours per season
 - [ ] **Webhook, Discord, Slack & Telegram** alert channels alongside ntfy / iMessage / WhatsApp
 

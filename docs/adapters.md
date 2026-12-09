@@ -7,10 +7,10 @@ Solar Monitor normalizes every home solar and battery system behind a single int
 Set `SOLAR_ADAPTER` in `.env` (or pass `--adapter <name>` on the CLI / `adapter="<name>"` in MCP tools):
 
 ```bash
-SOLAR_ADAPTER=solark     # solark | enphase | solaredge | tesla | fronius | demo
+SOLAR_ADAPTER=solark     # solark | enphase | solaredge | tesla | fronius | modbus | homeassistant | mqtt | demo
 ```
 
-If `SOLAR_ADAPTER` is omitted, Solar Monitor inspects your environment variables in order (`SOLARK_*`, `ENPHASE_*`, `SOLAREDGE_*`, `TESLA_*`, `FRONIUS_*`) and falls back to `demo` when no hardware credentials are present.
+If `SOLAR_ADAPTER` is omitted, Solar Monitor inspects your environment variables in order (`SOLARK_*`, `ENPHASE_*`, `SOLAREDGE_*`, `TESLA_*`, `FRONIUS_*`, `MODBUS_*`, `HA_*`, `MQTT_*`) and falls back to `demo` when no hardware credentials are present.
 
 ---
 
@@ -125,7 +125,60 @@ FRONIUS_PV_SYSTEM_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 ---
 
-## 6. Built-in Demo Simulator (`demo`)
+## 6. Direct Modbus TCP / SunSpec (`modbus`) — *Sol-Ark, Deye, Sunsynk, SolarEdge, Victron, SMA, Fronius*
+
+- **Aliases:** `sunspec`, `modbus-tcp`, `rs485-gateway`
+- **Protocol:** Direct local LAN Modbus TCP (FC03 Holding Registers, zero cloud & zero extra Python dependencies)
+- **Profiles:** `solark_deye`, `sunspec` (Standard SunSpec 101/103 + Model 124 storage), `solaredge`, `victron` (Venus OS / Cerbo GX)
+- **Capabilities:** Sub-second local LAN power flow & daily/total energy telemetry with zero rate limits.
+
+```env
+SOLAR_ADAPTER=modbus
+MODBUS_HOST=192.168.1.50
+MODBUS_PORT=502
+MODBUS_UNIT_ID=1
+MODBUS_PROFILE=solark_deye   # solark_deye | sunspec | solaredge | victron
+```
+
+---
+
+## 7. Home Assistant Local Bridge (`homeassistant`) — *Any HA Solar Integration*
+
+- **Aliases:** `ha`, `hass`
+- **API:** Home Assistant local REST API (`http://homeassistant.local:8123/api`)
+- **Capabilities:** Bridges any Home Assistant solar/battery integration (Predbat, EMHASS, SolarAssistant HA, Sunsynk, etc.) with automatic kW→W & Wh→kWh scaling and 5-minute historical backfill via `/api/history/period`.
+
+```env
+SOLAR_ADAPTER=homeassistant
+HA_URL=http://homeassistant.local:8123
+HA_TOKEN=your_long_lived_access_token
+HA_ENTITY_SOC=sensor.battery_soc
+HA_ENTITY_PV_POWER=sensor.solar_power
+HA_ENTITY_LOAD_POWER=sensor.load_power
+HA_ENTITY_BATTERY_POWER=sensor.battery_power
+HA_ENTITY_GRID_POWER=sensor.grid_power
+```
+
+---
+
+## 8. Local MQTT Bridge (`mqtt`) — *SolarAssistant, Monitor My Solar, Venus OS*
+
+- **Aliases:** `solarassistant`, `solar-assistant`, `monitor-my-solar`
+- **Protocol:** Pure-Python local MQTT v3.1.1 client subscribing to retained telemetry topics (zero extra dependencies)
+- **Capabilities:** Instant local telemetry from SolarAssistant Raspberry Pi bridges, Monitor My Solar dongles, or Victron Venus OS MQTT brokers.
+
+```env
+SOLAR_ADAPTER=mqtt
+MQTT_HOST=192.168.1.60
+MQTT_PORT=1883
+MQTT_USERNAME=solar
+MQTT_PASSWORD=secret
+MQTT_PREFIX=solar_assistant
+```
+
+---
+
+## 9. Built-in Demo Simulator (`demo`)
 
 - **Aliases:** `mock`, `simulator`, `sim`
 - **Capabilities:** Full physics-based diurnal PV & load simulation, 5-minute historical backfill synthesis, stateful backup reserve & operating mode control. Zero credentials required.

@@ -31,6 +31,10 @@ EXPECTED_TOOLS = {
     "solar_get_weather",
     "solar_get_alerts",
     "solar_backfill_history",
+    "solar_get_irradiance_forecast",
+    "solar_surplus_advisor",
+    "solar_plan_tou",
+    "solar_diagnose_system",
     "solar_set_backup_reserve",
     "solar_set_operation_mode",
 }
@@ -41,6 +45,7 @@ EXPECTED_RESOURCES = {
     "solar://forecast/overnight",
     "solar://analytics/hourly-profile",
     "solar://analytics/outages",
+    "solar://analytics/diagnostics",
 }
 
 EXPECTED_PROMPTS = {
@@ -48,6 +53,8 @@ EXPECTED_PROMPTS = {
     "solar_evening_check",
     "solar_outage_postmortem",
     "solar_optimize_loads",
+    "solar_surplus_check",
+    "solar_tou_plan",
 }
 
 
@@ -159,6 +166,22 @@ async def test_mcp_in_process_all_tools_resources_prompts_and_validation():
 
         al = _extract_json(await server.call_tool("solar_get_alerts", {"limit": 10}))
         assert "active_conditions" in al
+
+        irr = _extract_json(
+            await server.call_tool("solar_get_irradiance_forecast", {"hours": 12})
+        )
+        assert len(irr["hourly"]) == 12
+
+        surp = _extract_json(
+            await server.call_tool("solar_surplus_advisor", {"requested_load_w": 1500.0})
+        )
+        assert "usable_surplus_w" in surp and surp["custom_load"] is not None
+
+        tou_plan = _extract_json(await server.call_tool("solar_plan_tou", {}))
+        assert len(tou_plan["schedule"]) == 24
+
+        diag = _extract_json(await server.call_tool("solar_diagnose_system", {}))
+        assert "health_score" in diag
 
         # Control tools on demo
         dry = _extract_json(
