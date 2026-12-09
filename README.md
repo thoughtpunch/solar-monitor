@@ -7,7 +7,7 @@
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-38bdf8.svg" alt="Python 3.11+" /></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-20%20Tools%20%7C%206%20Resources%20%7C%206%20Prompts-f59e0b.svg" alt="MCP Ready" /></a>
   <a href="docs/adapters.md"><img src="https://img.shields.io/badge/adapters-9%20Built--In%20(Cloud%20%2B%20Local%20Modbus%2FMQTT%2FHA)-8b5cf6.svg" alt="9 Built-In Solar Adapters" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0-0ea5e9.svg" alt="Version 0.3.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.1-0ea5e9.svg" alt="Version 0.3.1" /></a>
 </p>
 
 # Solar Monitor
@@ -47,6 +47,21 @@ Third-party adapters are auto-discovered via Python entry points (`solar_monitor
 ---
 
 ## Quick Start (Try in 60 Seconds — No Hardware Needed)
+
+### Option 1: Install via Homebrew (macOS / Linux)
+
+```bash
+brew install thoughtpunch/tap/solar-monitor
+
+# Zero-config smoke test using the built-in physics simulator
+solar-monitor adapters
+solar-monitor status --adapter demo
+solar-monitor forecast --overnight --adapter demo
+```
+
+For Homebrew installs, place your adapter credentials in `~/.config/solar-monitor/.env` (loaded automatically from any directory) or export them in your shell.
+
+### Option 2: Install from Source (Python 3.11+)
 
 ```bash
 git clone https://github.com/thoughtpunch/solar-monitor.git

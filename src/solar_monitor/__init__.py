@@ -5,11 +5,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 
 def load_env() -> None:
-    """Load a local .env file from the current working directory when invoked as an app."""
+    """Load .env from the current working directory, falling back to XDG config dir.
+
+    Checks ``./.env`` first, then ``$XDG_CONFIG_HOME/solar-monitor/.env``
+    (default ``~/.config/solar-monitor/.env``) so Homebrew and global installs
+    work cleanly from any working directory.
+    """
     if os.getenv("SOLAR_NO_DOTENV", "").lower() in ("1", "true", "yes"):
         return
     try:
@@ -18,6 +23,11 @@ def load_env() -> None:
         cwd_env = Path.cwd() / ".env"
         if cwd_env.is_file():
             load_dotenv(dotenv_path=cwd_env)
+
+        xdg_cfg = Path(os.getenv("XDG_CONFIG_HOME", Path.home() / ".config"))
+        user_env = xdg_cfg / "solar-monitor" / ".env"
+        if user_env.is_file():
+            load_dotenv(dotenv_path=user_env, override=False)
     except Exception:
         pass
 
