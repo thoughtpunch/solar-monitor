@@ -165,3 +165,88 @@ jobs:
           else
             gh release create "$TAG" dist/* --repo "$REPO" --generate-notes --title "$TAG"
           fi
+
+  update-homebrew-tap:
+    name: Open Homebrew Tap Update PR
+    needs: [build-and-attest, publish-pypi]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.HOMEBREW_TAP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Verify PyPI sdist SHA-256 and open Homebrew tap PR
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PR_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import hashlib, json, os, re, subprocess, tempfile, time, urllib.request
+          from pathlib import Path
+
+          ver = os.environ["TAG"].lstrip("v")
+          local_sdist = Path(f"dist/solar_monitor-{ver}.tar.gz")
+          local_sha = hashlib.sha256(local_sdist.read_bytes()).hexdigest()
+
+          url = f"https://pypi.org/pypi/solar-monitor/{ver}/json"
+          deadline = time.monotonic() + 120
+          delay = 3.0
+          sdist_entry = None
+          while True:
+              try:
+                  with urllib.request.urlopen(url, timeout=15) as r:
+                      data = json.loads(r.read())
+                  sdist_entry = next((u for u in data.get("urls", []) if u.get("packagetype") == "sdist"), None)
+                  if sdist_entry is not None:
+                      break
+              except Exception as exc:
+                  if time.monotonic() >= deadline:
+                      raise SystemExit(f"Timed out waiting for PyPI solar-monitor {ver}: {exc}") from exc
+              if time.monotonic() >= deadline:
+                  raise SystemExit(f"Timed out waiting for PyPI solar-monitor {ver} sdist")
+              time.sleep(delay)
+              delay = min(delay * 1.5, 15.0)
+
+          pypi_url = sdist_entry["url"]
+          pypi_sha = sdist_entry["digests"]["sha256"]
+          assert local_sha == pypi_sha, f"SHA-256 mismatch: local={local_sha} != pypi={pypi_sha}"
+
+          with tempfile.TemporaryDirectory() as tmp:
+              repo = Path(tmp) / "homebrew-tap"
+              subprocess.run(["gh", "repo", "clone", "thoughtpunch/homebrew-tap", str(repo)], check=True)
+              branch = f"bump/solar-monitor-{ver}"
+              subprocess.run(["git", "-C", str(repo), "checkout", "-B", branch], check=True)
+              formula_path = repo / "Formula" / "solar-monitor.rb"
+              txt = formula_path.read_text()
+              txt = re.sub(r'^\s*url\s+"[^"]+"', f'  url "{pypi_url}"', txt, count=1, flags=re.M)
+              txt = re.sub(r'^\s*sha256\s+"[^"]+"', f'  sha256 "{pypi_sha}"', txt, count=1, flags=re.M)
+              formula_path.write_text(txt)
+              subprocess.run(["git", "-C", str(repo), "config", "user.name", "github-actions[bot]"], check=True)
+              subprocess.run(["git", "-C", str(repo), "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+              subprocess.run(["git", "-C", str(repo), "add", "Formula/solar-monitor.rb"], check=True)
+              if subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--quiet"]).returncode == 0:
+                  print("Formula already up to date.")
+              else:
+                  subprocess.run(["git", "-C", str(repo), "commit", "-m", f"solar-monitor {ver}"], check=True)
+                  subprocess.run(["git", "-C", str(repo), "push", "-f", "origin", branch], check=True)
+                  existing = subprocess.run(
+                      ["gh", "pr", "list", "-R", "thoughtpunch/homebrew-tap", "--head", branch, "--json", "number"],
+                      capture_output=True, text=True, check=True,
+                  )
+                  if json.loads(existing.stdout):
+                      print(f"Updated existing PR for {branch}")
+                  else:
+                      subprocess.run(
+                          [
+                              "gh", "pr", "create", "-R", "thoughtpunch/homebrew-tap",
+                              "--head", branch, "--base", "main",
+                              "--title", f"solar-monitor {ver}",
+                              "--body", f"Automated update for \`solar-monitor\` v{ver} (verified PyPI sdist SHA-256 \`{pypi_sha}\`).",
+                          ],
+                          check=True,
+                      )
+          PYEOF
