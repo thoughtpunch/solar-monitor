@@ -156,12 +156,14 @@ class SolArkAdapter(BaseSolarAdapter):
                 "accept": "application/json",
                 "origin": "https://www.mysolark.com",
                 "referer": "https://www.mysolark.com/",
-                "user-agent": "SolarMonitor/0.1 (Universal Home Solar MCP)",
+                "user-agent": "SolarMonitor/0.2 (Universal Home Solar MCP)",
             }
         )
         self._token_expires: float = 0.0
         self._last_set_reserve_pct: int | None = None
         self._last_set_mode: str | None = None
+        self._discovered_sn: str | None = None
+        self._meta_cache: dict[str, Any] = {}
 
     def authenticate(self) -> None:
         if not self.username or not self.password:
@@ -245,6 +247,36 @@ class SolArkAdapter(BaseSolarAdapter):
             raise SolarAdapterError(f"SolArk API error on {path}: {msg}")
         return payload.get("data") or {}
 
+    def _resolve_inverter_sn(self) -> str:
+        """Return configured inverter SN, or auto-discover the primary plant inverter."""
+        if self.inverter_sn:
+            return self.inverter_sn
+        if self._discovered_sn is not None:
+            return self._discovered_sn
+        try:
+            data = self._request_json(
+                "GET",
+                f"/api/v1/plant/{self.plant_id}/inverters",
+                params={"page": 1, "limit": 10, "status": -1, "sn": "", "type": -2},
+            )
+            infos = data.get("infos") or []
+            for item in infos:
+                if isinstance(item, dict) and item.get("sn"):
+                    self._discovered_sn = str(item["sn"])
+                    return self._discovered_sn
+        except Exception as exc:
+            logger.debug("Sol-Ark inverter SN auto-discovery skipped: %s", exc)
+        self._discovered_sn = ""
+        return ""
+
+    def _safe_get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        try:
+            res = self._request_json("GET", path, params=params)
+            return res if isinstance(res, dict) else {}
+        except Exception as exc:
+            logger.debug("Optional Sol-Ark endpoint %s unavailable: %s", path, exc)
+            return {}
+
     def get_power_flow(self) -> PowerFlow:
         data = self._request_json(
             "GET", f"/api/v1/plant/energy/{self.plant_id}/flow"
@@ -265,6 +297,63 @@ class SolArkAdapter(BaseSolarAdapter):
         if _parse_bool(data.get("toGrid"), default=False):
             grid_power = -abs(grid_power)
 
+        battery_temp_c: float | None = None
+        inverter_detail: dict[str, Any] = {}
+        sn = self._resolve_inverter_sn()
+        if sn:
+            batt = self._safe_get(f"/api/v1/inverter/battery/{sn}/realtime", {"lan": "en"})
+            if any(k in batt for k in ("bmsTemp", "temp", "bmsVolt", "voltage")):
+                raw_temp = batt.get("bmsTemp") if batt.get("bmsTemp") is not None else batt.get("temp")
+                if raw_temp not in (None, ""):
+                    try:
+                        t_val = float(raw_temp)
+                        if -40.0 <= t_val <= 100.0 and t_val != 0.0:
+                            battery_temp_c = round(t_val, 1)
+                    except (TypeError, ValueError):
+                        pass
+                inverter_detail["battery"] = {
+                    k: batt.get(k)
+                    for k in ("bmsVolt", "voltage", "bmsCurrent", "bmsTemp", "chargeVolt", "capacity")
+                    if batt.get(k) is not None
+                }
+
+            grid_rt = self._safe_get(f"/api/v1/inverter/grid/{sn}/realtime", {"lan": "en"})
+            if "status" in grid_rt or "fac" in grid_rt:
+                g_status = grid_rt.get("status")
+                g_fac = float(grid_rt.get("fac") or 0.0)
+                if g_status is not None:
+                    grid_connected = bool(int(g_status) != 0 or g_fac > 10.0)
+                inverter_detail["grid"] = {
+                    "status": g_status,
+                    "frequency_hz": g_fac,
+                    "phases": grid_rt.get("vip"),
+                }
+
+            pv_in = self._safe_get(f"/api/v1/inverter/{sn}/realtime/input")
+            if isinstance(pv_in.get("pvIV"), list):
+                inverter_detail["mppt_strings"] = [
+                    {
+                        "string": s.get("pvNo"),
+                        "voltage_v": float(s.get("vpv") or 0.0),
+                        "current_a": float(s.get("ipv") or 0.0),
+                        "power_w": float(s.get("ppv") or 0.0),
+                    }
+                    for s in pv_in["pvIV"]
+                    if isinstance(s, dict)
+                ]
+
+            ac_out = self._safe_get(f"/api/v1/inverter/{sn}/realtime/output")
+            if "fac" in ac_out and isinstance(ac_out.get("vip"), list):
+                inverter_detail["ac_output"] = {
+                    "frequency_hz": float(ac_out.get("fac") or 0.0),
+                    "power_w": float(ac_out.get("pac") or 0.0),
+                    "phases": ac_out.get("vip"),
+                }
+
+        raw_payload = dict(data)
+        if inverter_detail:
+            raw_payload["inverter_detail"] = inverter_detail
+
         return PowerFlow(
             soc=soc,
             pv_power=max(0.0, pv_power),
@@ -274,35 +363,142 @@ class SolArkAdapter(BaseSolarAdapter):
             is_charging=is_charging,
             grid_connected=grid_connected,
             generator_power=max(0.0, gen_power),
+            battery_temp_c=battery_temp_c,
             adapter=self.name,
             site_id=self.plant_id,
-            raw=data,
+            raw=raw_payload,
         )
 
     def get_energy_stats(self) -> EnergyStats:
         data = self._request_json("GET", f"/api/v1/plant/{self.plant_id}/realtime")
+        etoday = _first_float(data, "etoday")
+        emonth = _first_float(data, "emonth")
+        eyear = _first_float(data, "eyear")
+        etotal = _first_float(data, "etotal")
+
+        load_today: float | None = None
+        grid_import: float | None = None
+        grid_export: float | None = None
+        batt_chg: float | None = None
+        batt_dischg: float | None = None
+
+        sn = self._resolve_inverter_sn()
+        if sn:
+            load_rt = self._safe_get(f"/api/v1/inverter/load/{sn}/realtime", {"lan": "en"})
+            if load_rt.get("dailyUsed") not in (None, ""):
+                load_today = round(float(load_rt["dailyUsed"]), 2)
+
+            batt_rt = self._safe_get(f"/api/v1/inverter/battery/{sn}/realtime", {"lan": "en"})
+            if batt_rt.get("etodayChg") not in (None, ""):
+                batt_chg = round(float(batt_rt["etodayChg"]), 2)
+            if batt_rt.get("etodayDischg") not in (None, ""):
+                batt_dischg = round(float(batt_rt["etodayDischg"]), 2)
+
+            grid_rt = self._safe_get(f"/api/v1/inverter/grid/{sn}/realtime", {"lan": "en"})
+            if grid_rt.get("etodayFrom") not in (None, ""):
+                grid_import = round(float(grid_rt["etodayFrom"]), 2)
+            if grid_rt.get("etodayTo") not in (None, ""):
+                grid_export = round(float(grid_rt["etodayTo"]), 2)
+
+        self_consumption: float | None = None
+        if etoday > 0 and grid_export is not None:
+            self_consumption = round(
+                max(0.0, min(100.0, ((etoday - grid_export) / etoday) * 100.0)), 1
+            )
+
         return EnergyStats(
-            etoday=_first_float(data, "etoday"),
-            emonth=_first_float(data, "emonth"),
-            eyear=_first_float(data, "eyear"),
-            etotal=_first_float(data, "etotal"),
+            etoday=etoday,
+            emonth=emonth,
+            eyear=eyear,
+            etotal=etotal,
+            load_today_kwh=load_today,
+            grid_import_today_kwh=grid_import,
+            grid_export_today_kwh=grid_export,
+            battery_charge_today_kwh=batt_chg,
+            battery_discharge_today_kwh=batt_dischg,
+            self_consumption_pct=self_consumption,
         )
 
+    @staticmethod
+    def _decode_operation_mode(settings: dict[str, Any]) -> str | None:
+        if "sysWorkMode" not in settings:
+            return None
+        work_mode = str(settings.get("sysWorkMode"))
+        tou_on = _parse_bool(settings.get("peakAndVallery"), default=False)
+        grid_chg = _parse_bool(settings.get("sdChargeOn"), default=False)
+        if tou_on:
+            return InverterMode.TIME_OF_USE.value
+        if work_mode == "1" and grid_chg:
+            return InverterMode.BACKUP_ONLY.value
+        if work_mode == "2":
+            return InverterMode.SELF_CONSUMPTION.value
+        return f"work_mode_{work_mode}"
+
     def get_system_info(self) -> SystemInfo:
+        default_site_name = str(
+            self._get_cfg("site_name", "SOLAR_SITE_NAME", "")
+        ).strip()
+        default_model = str(
+            self._get_cfg("inverter_model", "SOLARK_INVERTER_MODEL", "")
+        ).strip()
+
+        site_name = default_site_name or f"Sol-Ark Plant {self.plant_id}"
+        inverter_model = default_model or "Sol-Ark Hybrid"
+        firmware_version: str | None = None
+        backup_reserve: float | None = self._last_set_reserve_pct
+        operation_mode: str | None = self._last_set_mode
+
+        if self._authenticated or (self.username and self.password and self.plant_id != "0"):
+            if not self._meta_cache:
+                plant = self._safe_get(f"/api/v1/plant/{self.plant_id}")
+                if plant.get("name"):
+                    self._meta_cache["site_name"] = str(plant["name"])
+                if plant.get("totalPower"):
+                    self._meta_cache["total_power_kw"] = float(plant["totalPower"])
+                sn = self._resolve_inverter_sn()
+                if sn:
+                    inv = self._safe_get(f"/api/v1/inverter/{sn}")
+                    ver = inv.get("version") or {}
+                    if isinstance(ver, dict) and ver.get("masterVer"):
+                        hmi = ver.get("hmiVer")
+                        self._meta_cache["firmware_version"] = (
+                            f"{ver['masterVer']} (HMI {hmi})" if hmi else str(ver["masterVer"])
+                        )
+                    rate_w = inv.get("ratePower")
+                    if rate_w:
+                        kw = round(float(rate_w) / 1000.0, 1)
+                        kw_str = str(int(kw)) if kw == int(kw) else str(kw)
+                        self._meta_cache["inverter_model"] = f"Sol-Ark {kw_str}kW Hybrid"
+
+                    settings = self._safe_get(f"/api/v1/common/setting/{sn}/read")
+                    mode = self._decode_operation_mode(settings)
+                    if mode is not None:
+                        self._meta_cache["operation_mode"] = mode
+                    cap_key = "cap1" if _parse_bool(settings.get("peakAndVallery")) else "batteryLowCap"
+                    if settings.get(cap_key) not in (None, ""):
+                        self._meta_cache["backup_reserve_pct"] = float(settings[cap_key])
+
+            if not default_site_name and self._meta_cache.get("site_name"):
+                site_name = self._meta_cache["site_name"]
+            if not default_model and self._meta_cache.get("inverter_model"):
+                inverter_model = self._meta_cache["inverter_model"]
+            firmware_version = self._meta_cache.get("firmware_version")
+            if backup_reserve is None:
+                backup_reserve = self._meta_cache.get("backup_reserve_pct")
+            if operation_mode is None:
+                operation_mode = self._meta_cache.get("operation_mode")
+
         return SystemInfo(
             adapter=self.name,
             display_name=self.display_name,
             site_id=self.plant_id,
-            site_name=str(
-                self._get_cfg("site_name", "SOLAR_SITE_NAME", f"Sol-Ark Plant {self.plant_id}")
-            ),
-            inverter_model=str(
-                self._get_cfg("inverter_model", "SOLARK_INVERTER_MODEL", "Sol-Ark Hybrid")
-            ),
+            site_name=site_name,
+            inverter_model=inverter_model,
             battery_capacity_wh=self.battery_capacity_wh,
             safety_cutoff_pct=self.safety_cutoff_pct,
-            backup_reserve_pct=self._last_set_reserve_pct,
-            operation_mode=self._last_set_mode,
+            backup_reserve_pct=backup_reserve,
+            operation_mode=operation_mode,
+            firmware_version=firmware_version,
             connection_mode="cloud",
             capabilities=self.get_capabilities(),
         )

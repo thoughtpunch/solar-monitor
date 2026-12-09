@@ -70,16 +70,26 @@ def _start_mock_modbus_server(register_map: dict[int, int]):
 
 
 def test_modbus_tcp_real_socket_solark_deye_and_victron():
-    # Sol-Ark/Deye register map (batt_w = -2400 -> charging 2400W)
+    # Sol-Ark/Deye register map (batt_w = -2400 -> charging 2400W, plus temps, PV3, energy, faults)
     regs = {
         186: 2200,  # pv1_w
         187: 1800,  # pv2_w
+        188: 500,  # pv3_w
         178: 1100,  # load_w
         169: 65036,  # grid_w = -500 (signed 16-bit export)
         190: 63136,  # batt_w = -2400 (charging)
         184: 78,  # soc
         108: 195,  # etoday = 19.5 kWh
         96: 54000,  # etotal = 5400.0 kWh
+        79: 6000,  # grid_hz = 60.00 Hz
+        90: 1415,  # dcdc_temp = 41.5 C (141.5 - 100)
+        182: 1295,  # batt_temp = 29.5 C (129.5 - 100)
+        84: 145,  # load_today = 14.5 kWh
+        70: 120,  # batt_chg_today = 12.0 kWh
+        71: 65,  # batt_dischg_today = 6.5 kWh
+        76: 12,  # grid_import_today = 1.2 kWh
+        77: 39,  # grid_export_today = 3.9 kWh
+        106: (1 << (58 - 49)) | (1 << (64 - 49)),  # F58 BMS_Communication_Fault + F64 Heatsink_HighTemp_Fault
     }
     port, stop, srv = _start_mock_modbus_server(regs)
     try:
@@ -87,15 +97,25 @@ def test_modbus_tcp_real_socket_solark_deye_and_victron():
         adapter.authenticate()
         flow = adapter.get_power_flow()
         assert flow.soc == 78.0
-        assert flow.pv_power == 4000.0
+        assert flow.pv_power == 4500.0
         assert flow.load_power == 1100.0
         assert flow.grid_power == -500.0
         assert flow.battery_power == 2400.0
         assert flow.is_charging is True
+        assert flow.inverter_temp_c == 41.5
+        assert flow.battery_temp_c == 29.5
+        fault_codes = {f["code"] for f in flow.raw["active_faults"]}
+        assert fault_codes == {"F58", "F64"}
 
         stats = adapter.get_energy_stats()
         assert stats.etoday == 19.5
         assert stats.etotal == 5400.0
+        assert stats.load_today_kwh == 14.5
+        assert stats.battery_charge_today_kwh == 12.0
+        assert stats.battery_discharge_today_kwh == 6.5
+        assert stats.grid_import_today_kwh == 1.2
+        assert stats.grid_export_today_kwh == 3.9
+        assert stats.self_consumption_pct == 80.0
         assert adapter.get_system_info().connection_mode == "local"
 
         # Modbus exception code raises SolarAdapterError
@@ -415,3 +435,92 @@ def test_diagnostics_detects_all_anomalies():
     }.issubset(codes)
     assert bad_res["health_score"] < 50
     assert bad_res["status"] == "attention_needed"
+
+
+def test_solark_cloud_rich_inverter_enrichment():
+    from solar_monitor.adapters import SolArkAdapter
+
+    adapter = SolArkAdapter(
+        {"username": "u@example.com", "password": "pw", "plant_id": "152954"}
+    )
+    adapter._authenticated = True
+    adapter._token_expires = 9e12
+
+    routes = {
+        "/api/v1/plant/152954/inverters": {"infos": [{"sn": "SN-AUTO-1"}]},
+        "/api/v1/plant/energy/152954/flow": {
+            "soc": 92,
+            "pvPower": 0,
+            "loadOrEpsPower": 530,
+            "battPower": 579,
+            "gridOrMeterPower": 0,
+            "toBat": False,
+        },
+        "/api/v1/inverter/battery/SN-AUTO-1/realtime": {
+            "bmsTemp": 31.5,
+            "bmsVolt": 53.13,
+            "bmsCurrent": -11.0,
+            "etodayChg": "14.0",
+            "etodayDischg": "5.9",
+        },
+        "/api/v1/inverter/grid/SN-AUTO-1/realtime": {
+            "status": 0,
+            "fac": 0.0,
+            "etodayFrom": "0.0",
+            "etodayTo": "0.0",
+            "vip": [{"volt": "0", "current": "0", "power": 0}],
+        },
+        "/api/v1/inverter/load/SN-AUTO-1/realtime": {"dailyUsed": 14.5},
+        "/api/v1/inverter/SN-AUTO-1/realtime/input": {
+            "pvIV": [{"pvNo": 1, "vpv": "320.5", "ipv": "6.2", "ppv": "1987"}]
+        },
+        "/api/v1/inverter/SN-AUTO-1/realtime/output": {
+            "fac": 60.0,
+            "pac": 532,
+            "vip": [{"volt": "120.0", "current": "2.8", "power": 360}],
+        },
+        "/api/v1/plant/152954/realtime": {
+            "etoday": 25.0,
+            "emonth": 190.1,
+            "eyear": 10968.5,
+            "etotal": 12410.5,
+        },
+        "/api/v1/plant/152954": {"name": "Florestral Dan", "totalPower": 9.0},
+        "/api/v1/inverter/SN-AUTO-1": {
+            "ratePower": 9000,
+            "version": {"masterVer": "8.2.2.6", "hmiVer": "1.4.4.5"},
+        },
+        "/api/v1/common/setting/SN-AUTO-1/read": {
+            "sysWorkMode": 1,
+            "peakAndVallery": 0,
+            "sdChargeOn": 1,
+            "batteryLowCap": 25,
+        },
+    }
+
+    def fake_req(method, path, *, params=None, json_body=None, retry_auth=True):
+        return routes.get(path, {})
+
+    adapter._request_json = fake_req  # type: ignore[method-assign]
+
+    flow = adapter.get_power_flow()
+    assert flow.soc == 92.0
+    assert flow.battery_temp_c == 31.5
+    assert flow.grid_connected is False
+    assert flow.raw["inverter_detail"]["mppt_strings"][0]["power_w"] == 1987.0
+    assert flow.raw["inverter_detail"]["ac_output"]["frequency_hz"] == 60.0
+
+    stats = adapter.get_energy_stats()
+    assert stats.etoday == 25.0
+    assert stats.load_today_kwh == 14.5
+    assert stats.battery_charge_today_kwh == 14.0
+    assert stats.battery_discharge_today_kwh == 5.9
+    assert stats.grid_export_today_kwh == 0.0
+    assert stats.self_consumption_pct == 100.0
+
+    info = adapter.get_system_info()
+    assert info.site_name == "Florestral Dan"
+    assert info.inverter_model == "Sol-Ark 9kW Hybrid"
+    assert info.firmware_version == "8.2.2.6 (HMI 1.4.4.5)"
+    assert info.operation_mode == "backup_only"
+    assert info.backup_reserve_pct == 25.0

@@ -27,6 +27,48 @@ from solar_monitor.models import (
 
 logger = logging.getLogger(__name__)
 
+# Sol-Ark / Deye 64-bit hardware fault bitmask table (registers 103..106)
+SOLARK_FAULT_CODES: dict[int, tuple[str, str]] = {
+    1: ("F1", "DC_Inversed_Failure"),
+    8: ("F8", "GFDI_Relay_Failure"),
+    13: ("F13", "Grid_Mode_Change"),
+    14: ("F14", "DC_OverCurr_Failure"),
+    15: ("F15", "AC_OverCurr_Failure"),
+    16: ("F16", "GFCI_Failure"),
+    18: ("F18", "AC_OverCurr_Fault"),
+    20: ("F20", "DC_OverCurr_Fault"),
+    22: ("F22", "Emergency_Stop_Fault"),
+    24: ("F24", "DC_Insulation_Fault"),
+    26: ("F26", "Bus_Unbalance_Fault"),
+    29: ("F29", "Parallel_CANBus_Fault"),
+    30: ("F30", "AC_MainContactor_Fault"),
+    34: ("F34", "AC_Overload_Fault"),
+    35: ("F35", "AC_NoUtility_Fault"),
+    40: ("F40", "Batt_Over_Current"),
+    45: ("F45", "AC_UV_OverVolt_Fault"),
+    47: ("F47", "AC_OverFreq_Fault"),
+    48: ("F48", "AC_UnderFreq_Fault"),
+    55: ("F55", "DC_VoltHigh_Fault"),
+    56: ("F56", "DC_VoltLow_Fault"),
+    58: ("F58", "BMS_Communication_Fault"),
+    60: ("F60", "Gen_Volt_or_Freq_Fault"),
+    63: ("F63", "Arc_Fault"),
+    64: ("F64", "Heatsink_HighTemp_Fault"),
+}
+
+
+def decode_solark_fault_words(words: list[int]) -> list[dict[str, str]]:
+    """Decode Sol-Ark Modbus fault words (registers 103..106) into active fault entries."""
+    mask = 0
+    for idx, word in enumerate(words[:4]):
+        mask |= (int(word) & 0xFFFF) << (16 * idx)
+    faults: list[dict[str, str]] = []
+    for bit_idx, (code, name) in SOLARK_FAULT_CODES.items():
+        if mask & (1 << (bit_idx - 1)):
+            faults.append({"code": code, "name": name})
+    return faults
+
+
 # Vendor register profiles: (address, scale, signed)
 # References: Sol-Ark/Deye Modbus map, SunSpec Alliance Models 101/103/124,
 # Victron Venus OS Modbus TCP register list (unit 100), SolarEdge SunSpec map.
@@ -43,6 +85,22 @@ _PROFILES: dict[str, dict[str, Any]] = {
             "soc": (184, 1.0, False),
             "etoday_kwh": (108, 0.1, False),
             "etotal_kwh": (96, 0.1, False),
+        },
+        "optional_registers": {
+            "pv3_w": (188, 1.0, False),
+            "gen_w": (166, 1.0, True),
+            "grid_hz": (79, 0.01, False),
+            "dcdc_temp_raw": (90, 0.1, False),  # offset -100 C
+            "batt_temp_raw": (182, 0.1, False),  # offset -100 C
+            "load_today_kwh": (84, 0.1, False),
+            "batt_chg_today_kwh": (70, 0.1, False),
+            "batt_dischg_today_kwh": (71, 0.1, False),
+            "grid_import_today_kwh": (76, 0.1, False),
+            "grid_export_today_kwh": (77, 0.1, False),
+            "fault_w1": (103, 1.0, False),
+            "fault_w2": (104, 1.0, False),
+            "fault_w3": (105, 1.0, False),
+            "fault_w4": (106, 1.0, False),
         },
     },
     "sunspec": {
@@ -257,14 +315,52 @@ class ModbusSolarAdapter(BaseSolarAdapter):
                 continue
             values[name] = self._read_reg(addr, scale=scale, signed=signed)
 
+        optional_regs: dict[str, tuple[int, float, bool]] = prof.get("optional_registers", {})
+        for name, (addr, scale, signed) in optional_regs.items():
+            if name.endswith("_kwh"):
+                continue
+            try:
+                values[name] = self._read_reg(addr, scale=scale, signed=signed)
+            except SolarAdapterError:
+                pass
+
+        inverter_temp_c: float | None = None
+        battery_temp_c: float | None = None
+        gen_power = 0.0
+        grid_connected = True
+        active_faults: list[dict[str, str]] = []
+
         if self.profile == "solark_deye":
-            pv_w = max(0.0, values.get("pv1_w", 0.0) + values.get("pv2_w", 0.0))
+            pv_w = max(
+                0.0,
+                values.get("pv1_w", 0.0) + values.get("pv2_w", 0.0) + values.get("pv3_w", 0.0),
+            )
             load_w = abs(values.get("load_w", 0.0))
             grid_w = values.get("grid_w", 0.0)
             batt_raw = values.get("batt_w", 0.0)
             is_charging = batt_raw < 0
             batt_w = abs(batt_raw)
             soc = max(0.0, min(100.0, values.get("soc", 0.0)))
+            gen_power = max(0.0, values.get("gen_w", 0.0))
+            if "dcdc_temp_raw" in values and values["dcdc_temp_raw"] > 0:
+                t = round(values["dcdc_temp_raw"] - 100.0, 1)
+                if -20.0 <= t <= 120.0:
+                    inverter_temp_c = t
+            if "batt_temp_raw" in values and values["batt_temp_raw"] > 0:
+                t = round(values["batt_temp_raw"] - 100.0, 1)
+                if -20.0 <= t <= 90.0:
+                    battery_temp_c = t
+            if "grid_hz" in values:
+                grid_connected = values["grid_hz"] > 10.0 or abs(grid_w) > 5.0
+            if any(k in values for k in ("fault_w1", "fault_w2", "fault_w3", "fault_w4")):
+                active_faults = decode_solark_fault_words(
+                    [
+                        int(values.get("fault_w1", 0)),
+                        int(values.get("fault_w2", 0)),
+                        int(values.get("fault_w3", 0)),
+                        int(values.get("fault_w4", 0)),
+                    ]
+                )
         elif self.profile == "victron":
             pv_w = max(0.0, values.get("pv_dc_w", 0.0) + values.get("pv_ac_w", 0.0))
             load_w = max(0.0, values.get("load_w", 0.0))
@@ -290,6 +386,10 @@ class ModbusSolarAdapter(BaseSolarAdapter):
                 signed_batt = -batt_w if is_charging else batt_w
                 load_w = max(0.0, pv_w + grid_w + signed_batt)
 
+        raw_meta: dict[str, Any] = {"profile": self.profile, "registers": values}
+        if active_faults:
+            raw_meta["active_faults"] = active_faults
+
         return PowerFlow(
             soc=round(soc, 1),
             pv_power=round(pv_w, 1),
@@ -297,16 +397,21 @@ class ModbusSolarAdapter(BaseSolarAdapter):
             battery_power=round(batt_w, 1),
             grid_power=round(grid_w, 1),
             is_charging=is_charging,
-            grid_connected=True,
+            grid_connected=grid_connected,
+            generator_power=round(gen_power, 1),
+            inverter_temp_c=inverter_temp_c,
+            battery_temp_c=battery_temp_c,
             adapter=self.name,
             site_id=f"{self.host}:{self.port}",
-            raw={"profile": self.profile, "registers": values},
+            raw=raw_meta,
         )
 
     def get_energy_stats(self) -> EnergyStats:
         if not self._authenticated:
             self.authenticate()
-        regs = _PROFILES[self.profile]["registers"]
+        prof = _PROFILES[self.profile]
+        regs = prof["registers"]
+        opt_regs = prof.get("optional_registers", {})
         etoday = 0.0
         etotal = 0.0
         if "etoday_kwh" in regs:
@@ -315,7 +420,36 @@ class ModbusSolarAdapter(BaseSolarAdapter):
         if "etotal_kwh" in regs:
             addr, scale, signed = regs["etotal_kwh"]
             etotal = round(self._read_reg(addr, scale=scale, signed=signed), 3)
-        return EnergyStats(etoday=etoday, etotal=etotal)
+
+        def _opt(key: str) -> float | None:
+            if key not in opt_regs:
+                return None
+            addr, scale, signed = opt_regs[key]
+            try:
+                return round(self._read_reg(addr, scale=scale, signed=signed), 2)
+            except SolarAdapterError:
+                return None
+
+        load_today = _opt("load_today_kwh")
+        batt_chg = _opt("batt_chg_today_kwh")
+        batt_dischg = _opt("batt_dischg_today_kwh")
+        grid_imp = _opt("grid_import_today_kwh")
+        grid_exp = _opt("grid_export_today_kwh")
+        self_cons = (
+            round(max(0.0, min(100.0, ((etoday - grid_exp) / etoday) * 100.0)), 1)
+            if etoday > 0 and grid_exp is not None
+            else None
+        )
+        return EnergyStats(
+            etoday=etoday,
+            etotal=etotal,
+            load_today_kwh=load_today,
+            battery_charge_today_kwh=batt_chg,
+            battery_discharge_today_kwh=batt_dischg,
+            grid_import_today_kwh=grid_imp,
+            grid_export_today_kwh=grid_exp,
+            self_consumption_pct=self_cons,
+        )
 
     def get_system_info(self) -> SystemInfo:
         return SystemInfo(

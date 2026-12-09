@@ -199,6 +199,22 @@ solar-monitor control --adapter demo --reserve 30 --mode backup_only
 
 ---
 
+## How Solar Monitor Compares
+
+| Capability | **Solar Monitor** | `pbix/HA-solark-PV` | `aaronmelton/solark_monitor` |
+|------------|:-----------------:|:-------------------:|:----------------------------:|
+| **Multi-Vendor (9 Adapters + Plugin SDK)** | ✅ Sol-Ark, Enphase, SolarEdge, Tesla, Fronius, Modbus, HA, MQTT, Demo | Sol-Ark only | Sol-Ark only |
+| **Zero-Wiring Cloud API + Direct Local Modbus TCP** | ✅ Both (MySolArk Cloud *and* local RS485/TCP Modbus) | Local Modbus only | Local Modbus only |
+| **Per-MPPT Strings, Split-Phase AC, BMS Temps & Daily kWh Breakdown** | ✅ Cloud & Modbus | ✅ Modbus | ✅ Modbus |
+| **Hardware Fault Decoding (Sol-Ark F1–F64) + Health Diagnostics (0–100)** | ✅ Both | ✅ Fault codes | Fault registers |
+| **AI-Native MCP Server (Claude Code, Codex, Antigravity)** | ✅ 20 Tools · 6 Resources · 6 Prompts | ❌ | ❌ |
+| **Zero-Key Solar Irradiance + Overnight Depletion Forecast** | ✅ Open-Meteo + hourly load profile | ❌ | ❌ |
+| **EV Surplus Advisor & 24h TOU Tariff Optimizer** | ✅ Built-in | ❌ | ❌ |
+| **Safe Dry-Run-First Inverter Control (`SOLAR_ALLOW_CONTROL=1`)** | ✅ Backup reserve & operating modes | Read-only | Read-only |
+| **Standalone Animated SVG Dashboard + SQLite WAL + Multi-Channel Alerts** | ✅ Zero external DB required | Requires Home Assistant | Requires MySQL |
+
+---
+
 ## Related Projects & Prior Art
 
 Solar Monitor builds on and complements a vibrant open-source home energy, solar inverter, and MCP ecosystem:
