@@ -576,8 +576,9 @@ class SolArkAdapter(BaseSolarAdapter):
 
         target_int = int(round(reserve_pct))
         prev = self._last_set_reserve_pct
+        sn = self._resolve_inverter_sn()
 
-        if not self.inverter_sn:
+        if not sn:
             return ControlActionResult(
                 success=False,
                 adapter=self.name,
@@ -600,7 +601,7 @@ class SolArkAdapter(BaseSolarAdapter):
                 new_value=target_int,
                 message=(
                     f"[DRY RUN] Would set Sol-Ark TOU reserve target (cap1) on "
-                    f"SN {self.inverter_sn} to {target_int}%."
+                    f"SN {sn} to {target_int}%."
                 ),
             )
 
@@ -620,8 +621,8 @@ class SolArkAdapter(BaseSolarAdapter):
 
         self._request_json(
             "POST",
-            f"/api/v1/inverter/setting/{self.inverter_sn}/set",
-            json_body={"sn": self.inverter_sn, "cap1": str(target_int)},
+            f"/api/v1/inverter/setting/{sn}/set",
+            json_body={"sn": sn, "cap1": str(target_int)},
         )
         self._last_set_reserve_pct = target_int
         return ControlActionResult(
@@ -654,7 +655,8 @@ class SolArkAdapter(BaseSolarAdapter):
                 ),
             )
 
-        if not self.inverter_sn:
+        sn = self._resolve_inverter_sn()
+        if not sn:
             return ControlActionResult(
                 success=False,
                 adapter=self.name,
@@ -677,7 +679,7 @@ class SolArkAdapter(BaseSolarAdapter):
                 previous_value=prev,
                 new_value=normalized.value,
                 message=(
-                    f"[DRY RUN] Would set Sol-Ark mode on SN {self.inverter_sn} to "
+                    f"[DRY RUN] Would set Sol-Ark mode on SN {sn} to "
                     f"'{normalized.value}' (params: {payload})."
                 ),
             )
@@ -698,8 +700,8 @@ class SolArkAdapter(BaseSolarAdapter):
 
         self._request_json(
             "POST",
-            f"/api/v1/inverter/setting/{self.inverter_sn}/set",
-            json_body={"sn": self.inverter_sn, **payload},
+            f"/api/v1/inverter/setting/{sn}/set",
+            json_body={"sn": sn, **payload},
         )
         self._last_set_mode = normalized.value
         return ControlActionResult(
