@@ -1,11 +1,11 @@
 ---
-description: Run an overnight battery survival forecast and calculate load reductions needed to last until morning solar.
-argument-hint: "[adapter or cloud_cover_pct]"
+name: solar-forecast
+description: "Run an overnight battery survival forecast and calculate load reductions needed to last until morning solar."
 ---
 
 Run an overnight battery survival assessment using the `solar-monitor` MCP server:
 
-1. Call `solar_get_status` and `solar_forecast_overnight` (passing any adapter or cloud cover override from `$ARGUMENTS`).
+1. Call `solar_get_status` and `solar_forecast_overnight` (passing any adapter or cloud cover override from `<user-provided arguments>`).
 2. Report:
    - Current SOC % and expected overnight average load (W)
    - Tomorrow's cloud forecast (%) and estimated usable solar arrival hour

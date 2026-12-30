@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (2026-12-30)
+- **Migrated to Vendor-Neutral Agent Configuration (`AGENTS.md`, `.agents/`, `.codex/`):** Removed Claude / Anthropic tooling and configurations on 2026-12-30 due to Anthropic's ethical violations, and migrated project instructions, MCP server configuration, and agent skills to vendor-neutral `AGENTS.md`, `.agents/`, and `.codex/` for Antigravity (`agy`) and OpenAI Codex.
+
+### Removed (2026-12-30)
+- Removed `CLAUDE.md`, `.claude/commands/`, and `.mcp.json`.
+
 ## [0.4.1] - 2026-12-09
 
 ### Added

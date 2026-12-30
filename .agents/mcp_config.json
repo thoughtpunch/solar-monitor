@@ -1,8 +1,7 @@
 {
   "mcpServers": {
     "solar-monitor": {
-      "command": "solar-monitor-mcp",
-      "args": []
+      "command": "solar-monitor-mcp"
     }
   }
 }

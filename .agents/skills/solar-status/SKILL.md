@@ -1,11 +1,11 @@
 ---
-description: Check live home solar generation, battery SOC, power flows, active alerts, and real-time depletion forecast.
-argument-hint: "[adapter: solark|enphase|solaredge|tesla|fronius|demo]"
+name: solar-status
+description: "Check live home solar generation, battery SOC, power flows, active alerts, and real-time depletion forecast."
 ---
 
 Check the current status of the home solar and battery system using the `solar-monitor` MCP server:
 
-1. Call `solar_get_status` (pass `adapter` if `$ARGUMENTS` specifies one, and `include_weather=true`).
+1. Call `solar_get_status` (pass `adapter` if `<user-provided arguments>` specifies one, and `include_weather=true`).
 2. Present a clean, scannable dashboard summary showing:
    - Active adapter, site ID, and connection mode
    - Battery SOC % and charge/discharge rate (W)
