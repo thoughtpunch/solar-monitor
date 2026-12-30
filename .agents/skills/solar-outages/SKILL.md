@@ -1,11 +1,11 @@
 ---
-description: Analyze historical battery outages, back-predict evening causes, and recommend safe evening SOC thresholds.
-argument-hint: "[safety_cutoff_pct]"
+name: solar-outages
+description: "Analyze historical battery outages, back-predict evening causes, and recommend safe evening SOC thresholds."
 ---
 
 Perform a historical solar battery outage analysis using the `solar-monitor` MCP server:
 
-1. Call `solar_analyze_outages` (use `safety_cutoff_pct` from `$ARGUMENTS` if provided, default 20) and `solar_get_system_info`.
+1. Call `solar_analyze_outages` (use `safety_cutoff_pct` from `<user-provided arguments>` if provided, default 20) and `solar_get_system_info`.
 2. Summarize:
    - Total outages found, dates, durations, and recovery times
    - Evening-before SOC (6pm and 10pm) and average/peak overnight loads

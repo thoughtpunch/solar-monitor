@@ -1,10 +1,13 @@
 # AGENTS.md — Solar Monitor
 
-Universal AI-ready home solar & battery monitoring platform supporting the top 5 home solar ecosystems (**Sol-Ark**, **Enphase**, **SolarEdge**, **Tesla Powerwall**, **Fronius**) plus a built-in **Demo** simulator, with a full Model Context Protocol (MCP) server.
+**Solar Monitor** is a universal, AI-ready home solar and battery monitoring platform. Originally built for off-grid Sol-Ark systems, it supports the **top 5 home solar ecosystems** (**Sol-Ark**, **Enphase**, **SolarEdge**, **Tesla Powerwall**, **Fronius**) plus local-protocol adapters and a zero-config **Demo** physics simulator, exposing telemetry, forecasting, simulation, analytics, and safe dry-run-first control over the **Model Context Protocol (MCP)**.
 
 ## Quick Commands
 
 ```bash
+# Setup environment
+uv venv --python 3.12 venv && uv pip install --python venv/bin/python -e ".[dev]"
+
 # Run full test suite with coverage
 venv/bin/pytest --cov=solar_monitor --cov-report=term-missing
 
@@ -19,15 +22,45 @@ venv/bin/solar-monitor forecast --overnight --adapter demo
 # Run MCP server (stdio)
 venv/bin/solar-monitor-mcp --adapter demo
 
-# Generate MCP configs for Claude, Codex, AGY, Cursor
+# Run MCP server (Streamable HTTP)
+venv/bin/solar-monitor-mcp --transport streamable-http --port 8078
+
+# Run Web dashboard (port 8077, serves /robots.txt + /api/*)
+venv/bin/solar-monitor web
+
+# Generate MCP configs for supported AI clients (Codex, AGY, Hermes, Cursor)
 venv/bin/solar-monitor mcp-config --client all
 ```
+
+## Supported Adapters
+
+| Adapter | Platforms | API Modes | Remote Control |
+|---------|-----------|-----------|----------------|
+| `solark` | Sol-Ark, Deye, Sunsynk | Cloud (MySolArk) | Backup reserve & mode |
+| `enphase` | Enphase IQ Microinverters & IQ Battery | Local IQ Gateway + Enlighten v4 | Read-only |
+| `solaredge` | SolarEdge Home Hub / Energy Bank | Cloud Monitoring API | Read-only |
+| `tesla` | Tesla Powerwall 2/3 & Tesla Solar | Cloud Fleet API + Local Gateway | Backup reserve & mode |
+| `fronius` | Fronius GEN24 / Symo / Primo + BYD | Local Solar API v1 + Solar.web | Read-only |
+| `demo` | Built-in physics simulator | Simulated (zero credentials) | Backup reserve & mode |
+
+## Agent Skills & Workflows (`.agents/skills/`)
+
+- `solar-status` — Live SOC, power flows, weather, active alerts, realtime forecast
+- `solar-forecast` — Overnight survival forecast & wattage-shedding plan
+- `solar-outages` — Historical outage root-cause postmortem & safe 6pm threshold
+- `solar-optimize` — 30-day hourly consumption audit & peak-PV load-shifting plan
+- `solar-simulate` — What-if simulation (+kWh battery, -W load, cloud cover)
+- `solar-control` — Dry-run-first inverter backup reserve & mode control
+- `solar-surplus` — EV charging Amps & appliance surplus feasibility advisor
+- `solar-tou` — 24-hour Time-of-Use battery charging & peak-shaving schedule
+- `solar-diagnose` — Automated PV underperformance, phantom-load & sensor fault diagnostics
+- `solar-monitor` — Comprehensive Solar Monitor MCP workflow skill
 
 ## Architecture
 
 - `src/solar_monitor/models.py` — Normalized telemetry, energy, system, control, and health models
 - `src/solar_monitor/adapters/` — Pluggable adapter architecture (`BaseSolarAdapter`, `registry.py`, `solark.py`, `enphase.py`, `solaredge.py`, `tesla.py`, `fronius.py`, `demo.py`)
-- `src/solar_monitor/mcp_server.py` — Full MCP server (16 tools, 5 resources, 4 prompts; stdio + Streamable HTTP)
+- `src/solar_monitor/mcp_server.py` — Full MCP server (20 tools, 6 resources, 6 prompts; stdio + Streamable HTTP)
 - `src/solar_monitor/forecast.py` — Hourly-profile battery depletion forecasting + what-if scenario simulator
 - `src/solar_monitor/database.py` — SQLite WAL storage and analytics queries
 - `src/solar_monitor/alerts.py` — Multi-channel alerting (macOS, ntfy, iMessage, WhatsApp) + dry-run evaluator

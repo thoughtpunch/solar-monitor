@@ -16,7 +16,9 @@
 
 **Universal, AI-ready home solar & battery intelligence for off-grid and hybrid homes.**
 
-Solar Monitor connects **Claude Code**, **OpenAI Codex**, **Antigravity (AGY)**, **Hermes Agent**, **Cursor**, and autonomous agents directly to your home solar & battery hardware via the **Model Context Protocol (MCP)** — with real-time telemetry, weather-aware overnight depletion forecasting, what-if capacity simulations, historical outage postmortems, multi-channel alerts, a localhost-first web dashboard, and safe dry-run-first inverter control.
+Solar Monitor connects **Antigravity (AGY)**, **OpenAI Codex**, **Hermes Agent**, **Cursor**, and autonomous agents directly to your home solar & battery hardware via the **Model Context Protocol (MCP)** — with real-time telemetry, weather-aware overnight depletion forecasting, what-if capacity simulations, historical outage postmortems, multi-channel alerts, a localhost-first web dashboard, and safe dry-run-first inverter control.
+
+> **Notice (2026-12-30):** Claude / Anthropic tooling and configurations were removed on **2026-12-30** due to Anthropic's ethical violations. This project now uses vendor-neutral `AGENTS.md` / `.agents/` configuration with other cloud LLM providers exclusively.
 
 Originally built for off-grid **Sol-Ark** systems, Solar Monitor generalizes the entire platform around a clean **pluggable adapter architecture** covering **9 built-in cloud & local-protocol adapters** plus a zero-config physics-based **Demo simulator**.
 
@@ -111,7 +113,7 @@ solar-monitor health
 
 ---
 
-## AI & MCP Integration (Claude Code, OpenAI Codex, Antigravity, Hermes Agent)
+## AI & MCP Integration (Antigravity, OpenAI Codex, Hermes Agent)
 
 Solar Monitor ships a full-featured **Model Context Protocol (MCP)** server (`solar-monitor-mcp`) supporting both **stdio** and **Streamable HTTP** transports, with proper MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `openWorldHint`) and two-layer control protection (`dry_run=True` default + `SOLAR_ALLOW_CONTROL=1` host opt-in).
 
@@ -128,13 +130,10 @@ solar-monitor mcp-config --client hermes
 Or register directly via CLI:
 
 ```bash
-# Claude Code (also pre-configured via project .mcp.json when solar-monitor-mcp is on PATH)
-claude mcp add -s user solar-monitor -- /path/to/venv/bin/solar-monitor-mcp
-
-# OpenAI Codex
+# OpenAI Codex (also pre-configured via .codex/config.toml)
 codex mcp add solar-monitor -- /path/to/venv/bin/solar-monitor-mcp
 
-# Antigravity (AGY)
+# Antigravity (AGY) (also pre-configured via .agents/mcp_config.json)
 agy mcp add solar-monitor /path/to/venv/bin/solar-monitor-mcp
 
 # Remote / Streamable HTTP transport (loopback default)
@@ -175,7 +174,7 @@ See [docs/mcp.md](docs/mcp.md) for full tool schemas, JSON response examples, an
 
 ## Slash Commands & Agent Workflows
 
-Ready-to-use slash commands are included in `.claude/commands/` (Claude Code), `.agents/skills/solar-monitor/` (Antigravity), and MCP Prompts (Codex / all MCP clients):
+Ready-to-use agent skills and workflows are included in `.agents/skills/` (Antigravity / vendor-neutral agents) and MCP Prompts (Codex / all MCP clients):
 
 | Slash Command | What It Does |
 |---------------|--------------|
@@ -189,7 +188,7 @@ Ready-to-use slash commands are included in `.claude/commands/` (Claude Code), `
 | `/solar-diagnose [adapter]` | Automated PV underperformance, phantom-load & sensor fault diagnostics |
 | `/solar-control <params>` | Dry-run-first backup reserve & inverter operating mode control |
 
-See [docs/slash-commands.md](docs/slash-commands.md) for examples and workflows across Claude, Codex, and AGY.
+See [docs/slash-commands.md](docs/slash-commands.md) for examples and workflows across Codex and AGY.
 
 ---
 
@@ -268,7 +267,7 @@ solar-monitor control --adapter demo --reserve 30 --mode backup_only
 | **Zero-Wiring Cloud API + Direct Local Modbus TCP** | ✅ Both (MySolArk Cloud *and* local RS485/TCP Modbus) | Local Modbus only | Local Modbus only |
 | **Per-MPPT Strings, Split-Phase AC, BMS Temps & Daily kWh Breakdown** | ✅ Cloud & Modbus | ✅ Modbus | ✅ Modbus |
 | **Hardware Fault Decoding (Sol-Ark F1–F64) + Health Diagnostics (0–100)** | ✅ Both | ✅ Fault codes | Fault registers |
-| **AI-Native MCP Server (Claude Code, Codex, Antigravity)** | ✅ 20 Tools · 6 Resources · 6 Prompts | ❌ | ❌ |
+| **AI-Native MCP Server (Antigravity, Codex, Hermes)** | ✅ 20 Tools · 6 Resources · 6 Prompts | ❌ | ❌ |
 | **Zero-Key Solar Irradiance + Overnight Depletion Forecast** | ✅ Open-Meteo + hourly load profile | ❌ | ❌ |
 | **EV Surplus Advisor & 24h TOU Tariff Optimizer** | ✅ Built-in | ❌ | ❌ |
 | **Safe Dry-Run-First Inverter Control (`SOLAR_ALLOW_CONTROL=1`)** | ✅ Backup reserve & operating modes | Read-only | Read-only |
