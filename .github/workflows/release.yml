@@ -49,7 +49,7 @@ jobs:
           subject-path: "dist/*.whl\ndist/*.tar.gz"
 
       - name: Upload release distributions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-dists
           path: dist/
